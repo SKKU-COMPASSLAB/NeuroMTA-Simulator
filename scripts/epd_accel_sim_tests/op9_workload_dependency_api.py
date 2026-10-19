@@ -4,7 +4,7 @@ import torch
 from neuromta.framework.logger import *
 from neuromta.system.hardware import *
 from neuromta.system.software.api import *
-from neuromta.system.software.implementation.spatial import SpatialCompiler, SpatialRuntime, MeshRoundRobinScheduler
+from neuromta.system.software.implementation.sequential import SequentialCompiler, SequentialRuntime, SequentialScheduler
 
 
 def main():
@@ -17,13 +17,13 @@ def main():
         device=device, 
         default_tile_shape=(32, 32), 
         default_dtype=torch.bfloat16, 
-        runtime=SpatialRuntime(device, scheduler=MeshRoundRobinScheduler(), enable_debug_log=False)
+        runtime=SequentialRuntime(device, scheduler=SequentialScheduler(), enable_debug_log=False)
     ) as context:
-        with context.new_compiler_context(SpatialCompiler(), arrival_cycle=0, workload_id="parent_a"):
+        with context.new_compiler_context(SequentialCompiler(), arrival_cycle=0, workload_id="parent_a"):
             mesh_relu(mesh_tensor(32, 32))
-        with context.new_compiler_context(SpatialCompiler(), arrival_cycle=0, workload_id="parent_b"):
+        with context.new_compiler_context(SequentialCompiler(), arrival_cycle=0, workload_id="parent_b"):
             mesh_relu(mesh_tensor(32, 32))
-        with context.new_compiler_context(SpatialCompiler(), arrival_cycle=0, workload_id="child", dependent_workload_ids=("parent_a", "parent_b")):
+        with context.new_compiler_context(SequentialCompiler(), arrival_cycle=0, workload_id="child", dependent_workload_ids=("parent_a", "parent_b")):
             mesh_relu(mesh_tensor(32, 32))
 
         runtime = context.runtime

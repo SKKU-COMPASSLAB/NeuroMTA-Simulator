@@ -4,7 +4,7 @@ from neuromta.framework.debug_utils import *
 from neuromta.framework.logger import *
 
 from neuromta.system.hardware.mesh_accelerator import MeshAccelerator, MeshAcceleratorConfig
-from neuromta.system.software.implementation.spatial import SpatialCompiler, SpatialRuntime
+from neuromta.system.software.implementation.sequential import SequentialCompiler, SequentialRuntime
 from neuromta.system.software.utils.descriptor import MeshDeviceDescriptor, MeshTensorDescriptor, MeshTensorType
 from neuromta.system.software.utils.kernel import MESH_KERNEL_LINEAR
 from neuromta.system.software.utils.runtime import MeshDeviceRuntimeWorkloadState
@@ -18,7 +18,7 @@ def main():
         device = MeshAccelerator(**config).initialize()
         device_desc = MeshDeviceDescriptor(device)
 
-        compiler = SpatialCompiler()
+        compiler = SequentialCompiler()
 
         ifm = MeshTensorDescriptor(shape=(32, 4096), tile_shape=(32, 32), dtype=torch.bfloat16)
         wgt = MeshTensorDescriptor(shape=(4096, 4096), tile_shape=(32, 32), dtype=torch.bfloat16, tensor_type=MeshTensorType.WEIGHT)
@@ -29,7 +29,7 @@ def main():
         compiler.add_kernel(linear)
         workload = compiler.compile(device_desc)
 
-        runtime = SpatialRuntime(device_desc, workload)
+        runtime = SequentialRuntime(device_desc, workload)
         weight_placements = runtime.warmup(workload)
         jobs = runtime.run()
         invocation = runtime.workloads[0]

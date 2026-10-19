@@ -6,7 +6,7 @@ import torch
 from neuromta.framework.logger import *
 from neuromta.system.hardware import *
 from neuromta.system.software.api import *
-from neuromta.system.software.implementation.spatial import SpatialCompiler, SpatialRuntime, MeshRoundRobinScheduler
+from neuromta.system.software.implementation.sequential import SequentialCompiler, SequentialRuntime, SequentialScheduler
 
 
 def workload1(x: MeshTensorDescriptor):
@@ -47,12 +47,12 @@ def main():
         device=device,
         default_tile_shape=(32, 32),
         default_dtype=torch.bfloat16,
-        runtime=SpatialRuntime(device, scheduler=MeshRoundRobinScheduler(), enable_debug_log=True),
+        runtime=SequentialRuntime(device, scheduler=SequentialScheduler(), enable_debug_log=True),
     ) as context:
-        with context.new_compiler_context(SpatialCompiler(), arrival_cycle=0, workload_id="workload1") as compiler:
+        with context.new_compiler_context(SequentialCompiler(), arrival_cycle=0, workload_id="workload1") as compiler:
             x = mesh_tensor(32, 1024)
             y = workload1(x)
-        with context.new_compiler_context(SpatialCompiler(), arrival_cycle=0, workload_id="workload2") as compiler:
+        with context.new_compiler_context(SequentialCompiler(), arrival_cycle=0, workload_id="workload2") as compiler:
             x = mesh_tensor(32, 1024)
             y = workload2(x)
 

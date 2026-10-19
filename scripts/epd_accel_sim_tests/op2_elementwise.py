@@ -3,7 +3,7 @@ import time
 import torch
 
 from neuromta.system.hardware.mesh_accelerator import MeshAccelerator, MeshAcceleratorConfig
-from neuromta.system.software.implementation.spatial import SpatialCompiler, SpatialRuntime
+from neuromta.system.software.implementation.sequential import SequentialCompiler, SequentialRuntime
 from neuromta.system.software.utils.descriptor import MeshDeviceDescriptor, MeshTensorDescriptor
 from neuromta.system.software.utils.kernel import MESH_KERNEL_ELEMENTWISE
 from neuromta.system.software.utils.runtime import MeshDeviceRuntimeWorkloadState
@@ -17,13 +17,13 @@ def main():
     ifm = MeshTensorDescriptor(shape=(1024, 1024), tile_shape=(32, 32), dtype=torch.bfloat16)
     ofm = MeshTensorDescriptor(shape=(1024, 1024), tile_shape=(32, 32), dtype=torch.bfloat16)
 
-    compiler = SpatialCompiler()
+    compiler = SequentialCompiler()
     compiler.add_kernel(MESH_KERNEL_ELEMENTWISE(ifms=ifm, ofm=ofm, ops_per_element=1))
     compile_start = time.perf_counter()
     workload = compiler.compile()
     compilation_time = time.perf_counter() - compile_start
 
-    runtime = SpatialRuntime(device_desc)
+    runtime = SequentialRuntime(device_desc)
     runtime.submit(workload, workload_id="elementwise")
     simulation_start = time.perf_counter()
     jobs = runtime.run()

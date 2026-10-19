@@ -1,7 +1,7 @@
 import torch
 
 from neuromta.system.hardware.mesh_accelerator import MeshAccelerator, MeshAcceleratorConfig
-from neuromta.system.software.implementation.spatial import SpatialCompiler, SpatialRuntime
+from neuromta.system.software.implementation.sequential import SequentialCompiler, SequentialRuntime
 from neuromta.system.software.utils.compiler import MeshDeviceCompiledWorkload
 from neuromta.system.software.utils.descriptor import MeshDeviceDescriptor, MeshTensorDescriptor, MeshTensorType
 from neuromta.system.software.utils.kernel import MESH_KERNEL_ELEMENTWISE, MESH_KERNEL_LINEAR
@@ -24,7 +24,7 @@ def create_weight(shape: tuple[int, int]) -> MeshTensorDescriptor:
 
 def build_mnist_mlp(device_desc: MeshDeviceDescriptor, batch_size: int=32) -> MeshDeviceCompiledWorkload:
     layer_dims = (MNIST_IMAGE_SIZE, 256, 128, MNIST_CLASS_COUNT)
-    compiler = SpatialCompiler()
+    compiler = SequentialCompiler()
     activation = create_activation((batch_size, layer_dims[0]))
 
     for layer_index, (input_dim, output_dim) in enumerate(zip(layer_dims[:-1], layer_dims[1:])):
@@ -48,7 +48,7 @@ def main():
     device_desc = MeshDeviceDescriptor(device)
     workload = build_mnist_mlp(device_desc)
 
-    runtime = SpatialRuntime(device_desc, workload)
+    runtime = SequentialRuntime(device_desc, workload)
     weight_placements = runtime.warmup(workload)
     jobs = runtime.run()
     invocation = runtime.workloads[0]

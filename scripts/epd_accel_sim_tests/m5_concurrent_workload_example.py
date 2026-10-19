@@ -1,7 +1,7 @@
 import torch
 
 from neuromta.system.hardware.mesh_accelerator import MeshAccelerator, MeshAcceleratorConfig
-from neuromta.system.software.implementation.spatial import SpatialCompiler, SpatialRuntime
+from neuromta.system.software.implementation.sequential import SequentialCompiler, SequentialRuntime
 from neuromta.system.software.utils.compiler import MeshDeviceCompiledWorkload
 from neuromta.system.software.utils.descriptor import MeshDeviceDescriptor, MeshTensorDescriptor, MeshTensorType
 from neuromta.system.software.utils.kernel import MESH_KERNEL_ELEMENTWISE, MESH_KERNEL_LINEAR
@@ -17,7 +17,7 @@ def build_mlp(device_desc: MeshDeviceDescriptor, batch_size: int, layer_dims: tu
     if len(layer_dims) < 2:
         raise ValueError("An MLP requires at least two layer dimensions.")
 
-    compiler = SpatialCompiler()
+    compiler = SequentialCompiler()
     activation = create_tensor((batch_size, layer_dims[0]))
     for layer_index, (input_dim, output_dim) in enumerate(zip(layer_dims[:-1], layer_dims[1:])):
         weight = create_tensor((output_dim, input_dim), MeshTensorType.WEIGHT)
@@ -40,7 +40,7 @@ def main():
     digit_classifier = build_mlp(device_desc, batch_size=32, layer_dims=(784, 256, 128, 10))
     auxiliary_classifier = build_mlp(device_desc, batch_size=16, layer_dims=(784, 192, 64, 10))
 
-    runtime = SpatialRuntime(device_desc)
+    runtime = SequentialRuntime(device_desc)
     runtime.submit(digit_classifier, arrival_cycle=0, workload_id="digit_classifier")
     runtime.submit(auxiliary_classifier, arrival_cycle=0, workload_id="auxiliary_classifier")
     runtime.warmup(digit_classifier)

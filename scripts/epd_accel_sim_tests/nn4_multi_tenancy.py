@@ -5,7 +5,7 @@ import torch
 
 from neuromta.framework.logger import *
 from neuromta.system.hardware import *
-from neuromta.system.software.implementation.spatial import SpatialCompiler, SpatialRuntime
+from neuromta.system.software.implementation.sequential import SequentialCompiler, SequentialRuntime
 from neuromta.system.software.nn.vit import *
 from neuromta.system.software.nn.llama2 import *
 from neuromta.system.software.utils.scheduler import MeshRoundRobinScheduler
@@ -21,16 +21,16 @@ def main():
         device=device,
         default_tile_shape=(32, 32),
         default_dtype=torch.bfloat16,
-        runtime=SpatialRuntime(device, scheduler=MeshRoundRobinScheduler(), enable_debug_log=True),
+        runtime=SequentialRuntime(device, scheduler=MeshRoundRobinScheduler(), enable_debug_log=True),
     ) as context:
-        with context.new_compiler_context(SpatialCompiler(), arrival_cycle=0, workload_id="ViT.forward") as compiler:
+        with context.new_compiler_context(SequentialCompiler(), arrival_cycle=0, workload_id="ViT.forward") as compiler:
             vit_model = ViT(image_size=64, patch_size=32, num_layers=2, num_heads=4, hidden_dim=128, mlp_dim=256, num_classes=10)
             x = MeshTensorDescriptor(shape=(1, 64, 64, 3), tile_shape=(1, 1, 32, 32), dtype=torch.bfloat16)
             y = vit_model.forward(x)
             if y.shape != (1, 10):
                 raise RuntimeError(f"Unexpected ViT output shape: {y.shape}")
             
-        with context.new_compiler_context(SpatialCompiler(), arrival_cycle=0, workload_id="Llama2.prefill_decode") as compiler:
+        with context.new_compiler_context(SequentialCompiler(), arrival_cycle=0, workload_id="Llama2.prefill_decode") as compiler:
             prompt_length = 4
             decode_tokens = 2
             

@@ -5,7 +5,7 @@ import torch
 
 from neuromta.framework.logger import *
 from neuromta.system.hardware import *
-from neuromta.system.software.implementation.spatial import SpatialCompiler, SpatialRuntime
+from neuromta.system.software.implementation.sequential import SequentialCompiler, SequentialRuntime
 from neuromta.system.software.nn.qwen2_5_omni import *
 from neuromta.system.software.utils.scheduler import MeshRoundRobinScheduler
 
@@ -22,9 +22,9 @@ def main():
         device=device, 
         default_tile_shape=(32, 32), 
         default_dtype=torch.bfloat16, 
-        runtime=SpatialRuntime(device, scheduler=MeshRoundRobinScheduler(), enable_debug_log=True)
+        runtime=SequentialRuntime(device, scheduler=MeshRoundRobinScheduler(), enable_debug_log=True)
     ) as context:
-        with context.new_compiler_context(SpatialCompiler(), arrival_cycle=0, workload_id="Qwen2.5-Omni.encode_prefill_decode"):
+        with context.new_compiler_context(SequentialCompiler(), arrival_cycle=0, workload_id="Qwen2.5-Omni.encode_prefill_decode"):
             model = Qwen2_5_Omni()
             video_shape = model.video_shape()
             video = MeshTensorDescriptor(shape=video_shape, tile_shape=(1, 1, 1, 32, 32), dtype=torch.bfloat16)

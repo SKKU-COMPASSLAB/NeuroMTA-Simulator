@@ -3,7 +3,7 @@ import time
 import torch
 
 from neuromta.system.hardware.mesh_accelerator import MeshAccelerator, MeshAcceleratorConfig
-from neuromta.system.software.implementation.spatial import SpatialCompiler, SpatialRuntime
+from neuromta.system.software.implementation.sequential import SequentialCompiler, SequentialRuntime
 from neuromta.system.software.utils.descriptor import MeshDeviceDescriptor, MeshTensorDescriptor, MeshTensorType
 from neuromta.system.software.utils.kernel import MESH_KERNEL_ELEMENTWISE, MESH_KERNEL_LINEAR, MESH_KERNEL_REDUCTION
 from neuromta.system.software.utils.runtime import MeshDeviceRuntimeWorkloadState
@@ -22,11 +22,11 @@ def main():
     reduction_ifm = MeshTensorDescriptor(shape=(512, 512), tile_shape=(32, 32), dtype=torch.bfloat16)
     reduction_ofm = MeshTensorDescriptor(shape=(512, 1), tile_shape=(32, 1), dtype=torch.bfloat16)
 
-    linear_compiler = SpatialCompiler()
+    linear_compiler = SequentialCompiler()
     linear_compiler.add_kernel(MESH_KERNEL_LINEAR(ifm=linear_ifm, wgt=linear_wgt, ofm=linear_ofm))
-    elementwise_compiler = SpatialCompiler()
+    elementwise_compiler = SequentialCompiler()
     elementwise_compiler.add_kernel(MESH_KERNEL_ELEMENTWISE(ifms=elementwise_ifm, ofm=elementwise_ofm, ops_per_element=1))
-    reduction_compiler = SpatialCompiler()
+    reduction_compiler = SequentialCompiler()
     reduction_compiler.add_kernel(MESH_KERNEL_REDUCTION(ifm=reduction_ifm, ofm=reduction_ofm, ops_per_input_element=1))
     compile_start = time.perf_counter()
     linear_workload = linear_compiler.compile()
@@ -34,7 +34,7 @@ def main():
     reduction_workload = reduction_compiler.compile()
     compilation_time = time.perf_counter() - compile_start
 
-    runtime = SpatialRuntime(device_desc)
+    runtime = SequentialRuntime(device_desc)
     runtime.submit(linear_workload, arrival_cycle=0, workload_id="linear")
     runtime.submit(elementwise_workload, arrival_cycle=0, workload_id="elementwise")
     runtime.submit(reduction_workload, arrival_cycle=0, workload_id="reduction")

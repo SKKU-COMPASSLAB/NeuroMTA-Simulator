@@ -3,7 +3,7 @@ import time
 import torch
 
 from neuromta.system.hardware.mesh_accelerator import MeshAccelerator, MeshAcceleratorConfig
-from neuromta.system.software.implementation.spatial import SpatialCompiler, SpatialRuntime
+from neuromta.system.software.implementation.sequential import SequentialCompiler, SequentialRuntime
 from neuromta.system.software.utils.descriptor import MeshDeviceDescriptor, MeshTensorDescriptor, MeshTensorType
 from neuromta.system.software.utils.kernel import MESH_KERNEL_CONV2D
 from neuromta.system.software.utils.runtime import MeshDeviceRuntimeWorkloadState
@@ -18,13 +18,13 @@ def main():
     wgt = MeshTensorDescriptor(shape=(3, 3, 64, 32), tile_shape=(32, 32), dtype=torch.bfloat16, tensor_type=MeshTensorType.WEIGHT)
     ofm = MeshTensorDescriptor(shape=(1, 128, 128, 64), tile_shape=(32, 32), dtype=torch.bfloat16)
 
-    compiler = SpatialCompiler()
+    compiler = SequentialCompiler()
     compiler.add_kernel(MESH_KERNEL_CONV2D(ifm=ifm, wgt=wgt, ofm=ofm, padding=1))
     compile_start = time.perf_counter()
     workload = compiler.compile()
     compilation_time = time.perf_counter() - compile_start
 
-    runtime = SpatialRuntime(device_desc)
+    runtime = SequentialRuntime(device_desc)
     runtime.submit(workload, workload_id="conv2d")
     simulation_start = time.perf_counter()
     jobs = runtime.run()
