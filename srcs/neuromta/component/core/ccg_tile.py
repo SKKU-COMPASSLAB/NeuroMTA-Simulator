@@ -329,7 +329,7 @@ class CCGTileCycleModel(CoreCycleModel):
         self.core = core
 
     def compute(self, n_ops: int) -> int:
-        return int(self.core.ctile_context.get_compute_cycles(n_ops=n_ops))
+        return self.core.ctile_context.get_compute_cycles(n_ops=n_ops)
 
     def _icnt_data_transfer_batch_handle(self, transfers: tuple[tuple[int, int, int, bool], ...]) -> int:
         if not self.core._icnt_context.is_icnt_simulator_enabled:

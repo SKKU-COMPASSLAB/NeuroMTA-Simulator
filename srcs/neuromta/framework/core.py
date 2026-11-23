@@ -72,9 +72,9 @@ class Program:
         self._kernel_map.append(kernel)
         return self
 
-    def dispatch(self, slot_id: str="MAIN"):
+    def dispatch(self, slot_id: str="MAIN", host_job=None):
         for kernel in self._kernel_map:
-            kernel.dispatch(slot_id=slot_id)
+            kernel.dispatch(slot_id=slot_id, host_job=host_job)
 
     def __enter__(self):
         set_global_program(self)
@@ -497,12 +497,16 @@ class ThreadGroup(list['Kernel']):
     def get_remaining_cycles(self, core: 'Core') -> int:
         remaining_cycles = None
         for kernel in self:
+            # Finished siblings must not hide the next event of a running or
+            # blocked sibling. The enclosing kernel retires the whole group.
+            if kernel.is_finished(core):
+                continue
             tmp = kernel.get_remaining_cycles(core)
             if remaining_cycles is None:
                 remaining_cycles = tmp
             elif tmp is not None:
                 remaining_cycles = min(remaining_cycles, tmp)
-        return remaining_cycles
+        return 0 if self.is_finished(core) else remaining_cycles
 
     def update_cycle_time(self, core: 'Core', cycle_time: int):
         for kernel in self:
@@ -524,8 +528,10 @@ class KernelPrototype:
         self.compiled_kernel_id = func.__name__
         self._slot_id = None
         self._slot_level = None
+        self.host_job = None
 
-    def dispatch(self, slot_id: str="MAIN"):
+    def dispatch(self, slot_id: str="MAIN", host_job=None):
+        self.host_job = host_job
         self.core.dispatch_main_kernel(slot_id, self)
 
         return self
@@ -542,6 +548,7 @@ class KernelPrototype:
                 raise e
         kernel.slot_id = self.slot_id
         kernel.slot_level = self.slot_level if self.slot_level is not None else 0
+        kernel._host_job = self.host_job
         return kernel
 
     @property
@@ -565,6 +572,7 @@ class Kernel:
     def __init__(self, kernel_id: str):
         self.kernel_id = kernel_id
         self.root_kernel: Kernel = None
+        self._host_job = None
 
         self._execution_steps: list[Command | ThreadGroup | KernelPrototype] = []
         self._execution_cursor: int = 0
@@ -576,6 +584,29 @@ class Kernel:
         self._issue_time: int | None = None
         self._commit_time: int | None = None
         # self._activated_cnt: int = 0
+
+    @property
+    def host_job(self):
+        return self._host_job if self._host_job is not None else (self.root_kernel.host_job if self.root_kernel is not None else None)
+
+    def terminate_after_current_command(self, core):
+        """Keep only issued leaves of the current path; leave RPC waits intact."""
+        index = self._execution_cursor
+        if index >= len(self._execution_steps):
+            return
+        step = self._execution_steps[index]
+        keep = False
+        if isinstance(step, Command):
+            keep = step._cached_issue_time is not None or step._is_behavioral_model_called
+        elif isinstance(step, ThreadGroup):
+            for child in step:
+                child.terminate_after_current_command(core)
+            keep = True
+        elif isinstance(step, Kernel):
+            step.terminate_after_current_command(core)
+            keep = True
+        # Do not call current_step(): it would compile an unissued prototype.
+        del self._execution_steps[index + int(keep):]
 
     def set_blocked(self, core: 'Core', flag: bool):
         if flag:
@@ -655,10 +686,17 @@ class Kernel:
                 break
             elif cycle == 0:
                 self.update_cycle_time(core, cycle_time=0)
+                # A zero-cycle command can issue an RPC or enter a barrier.
+                # It cannot consume time or be retried until it is unblocked.
+                if self.is_blocked:
+                    return None
             else:
                 break
 
-        return cycle
+        # Empty kernels and drained nested kernels are ready to retire now.
+        # Returning None here lets an unrelated core's long event delay their
+        # parent, main-slot cleanup, or RPC response.
+        return 0 if self.is_finished(core) else cycle
 
     def update_cycle_time(self, core: 'Core', cycle_time: int):
         # with print_log_execution_time(f"  - PREPROC  for {type(self).__name__} '{self.callstack}'", disable=core.core_id != 24 or self.slot_id != "LD"):
@@ -666,6 +704,9 @@ class Kernel:
             self._issue_time = core.timestamp
 
         if self.is_finished(core):
+            if self._commit_time is None:
+                self._commit_time = core.timestamp
+                core.run_kernel_debug_hook(self)
             return
         if self.is_blocked:
             return
@@ -683,7 +724,7 @@ class Kernel:
         # with print_log_execution_time(f"  - UPDATING for {type(self).__name__} '{self.callstack}' (step: {type(step).__name__}({step_id}))", disable=core.core_id != 24 or self.slot_id != "LD"):
         if isinstance(step, Command):
             step.update_cycle_time(core, self, cycle_time)
-            if step.is_finished(core, self):
+            if not self.is_blocked and step.is_finished(core, self):
                 self._execution_cursor += 1
         else:
             step.update_cycle_time(core, cycle_time)
@@ -907,7 +948,18 @@ class Core:
                 kernel = kernel.compile()
             kernel.root_kernel_id = f"MAIN<{slot_id}>"
             self._dispatched_main_kernels[slot_id] = kernel
+            if kernel.host_job is not None:
+                kernel.host_job._main_kernels.add(kernel)
             self._notify_scheduler("main_dispatch", slot_id)
+
+    def terminate_main_kernels(self, owner):
+        """Remove this job's queued entries and truncate its active main roots."""
+        for slot, queue in self._suspended_main_kernels.items():
+            queue[:] = [kernel for kernel in queue if kernel.host_job is not owner]
+        for kernel in self._dispatched_main_kernels.values():
+            if kernel.host_job is owner:
+                kernel.terminate_after_current_command(self)
+        self._notify_scheduler("state_may_change")
 
     def dispatch_rpc_kernel(self, kernel: Kernel, msg: RPCMessage):
         if not isinstance(kernel, Kernel):
@@ -959,6 +1011,8 @@ class Core:
 
             if kernel.is_finished(self):
                 self._dispatched_main_kernels.pop(slot_id) # if the kernel is main kernel, simply remove the kernel from the "dispatched_kernels" dictionary
+                if kernel.host_job is not None:
+                    kernel.host_job._main_kernels.discard(kernel)
 
                 if slot_id in self._suspended_main_kernels:
                     if len(self._suspended_main_kernels[slot_id]) > 0:
@@ -967,6 +1021,8 @@ class Core:
                             suspended_kernel = suspended_kernel.compile()
                         suspended_kernel.root_kernel_id = f"MAIN<{slot_id}>"
                         self._dispatched_main_kernels[slot_id] = suspended_kernel  # TODO: directly dispatch the suspended kernel without going through the dispatch_main_kernel() method
+                        if suspended_kernel.host_job is not None:
+                            suspended_kernel.host_job._main_kernels.add(suspended_kernel)
                         self._notify_scheduler("main_dispatch", slot_id)
                 self._notify_scheduler("kernel_finish", slot_id)
 
@@ -1107,6 +1163,9 @@ class Core:
             tmp += 1
 
         context = get_global_kernel_context()
+        req_msg._host_job = context.host_job
+        if req_msg._host_job is not None:
+            req_msg._host_job._pending_rpc.add(msg_id)
         req_msg.msg_id = msg_id
         req_msg.slot_id = context.slot_id
         req_msg.callstack = context.callstack
@@ -1214,6 +1273,7 @@ class Core:
                     func(*msg.args, **msg.kwargs)
                 kernel.root_kernel_id = f"RPC<{msg.msg_id}>"
 
+            kernel._host_job = getattr(msg, "_host_job", None)
             self.dispatch_rpc_kernel(kernel=kernel, msg=msg)
         self._notify_scheduler("rpc_request_queue_drained")
 
@@ -1223,6 +1283,9 @@ class Core:
             msg_id = rsp_msg.msg_id
             req_msg = self._suspended_rpc_req_msg[msg_id]
             req_msg.copy_args_from_rsp(rsp_msg)
+            owner = getattr(req_msg, "_host_job", None)
+            if owner is not None:
+                owner._pending_rpc.discard(msg_id)
 
             self._suspended_rpc_req_msg.pop(msg_id)  # remove the request message from the suspended RPC request message list
             self._suspended_rpc_to_main_kernels_mapping.pop(msg_id)  # remove the mapping from the suspended RPC to main kernel mapping

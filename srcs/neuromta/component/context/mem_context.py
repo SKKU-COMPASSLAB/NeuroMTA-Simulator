@@ -1,8 +1,12 @@
 import math
-from typing import Any
+from numbers import Real
+from typing import Any, Callable
 
 from neuromta.framework.parser_utils import parse_mem_cap_str, parse_freq_str
 from neuromta.component.companions.dramsim import DRAMSim3Config, PYDRAMSIM3_AVAILABLE
+from srcs.neuromta.component.context.mem_bandwidth import (
+    DRAM_PROTOCOL_PEAK_BYTES_PER_SECOND, dram_protocol_from_config_name,
+)
 
 __all__ = [
     "MemoryContext",
@@ -12,6 +16,13 @@ __all__ = [
 
 
 class MemoryConfig:
+    """Configure DRAMSim3 or the lightweight channel timing model.
+
+    In lightweight mode, an omitted bandwidth uses the source filename's DRAM
+    protocol preset; an omitted or unrecognized filename uses 64 B/cycle.
+    Explicit bandwidth values override presets. No INI is parsed in this mode.
+    """
+
     def __init__(
         self,
 
@@ -24,7 +35,7 @@ class MemoryConfig:
 
         dramsim3_enable: bool = True,
         dramsim3_module_id: str         = "DRAMSIM",
-        dramsim3_src_config_path: str   = "GDDR6_8Gb_x16.ini",
+        dramsim3_src_config_path: str | None = None,
         dramsim3_dst_config_path: str   = "dramsim3_config.ini",
         dramsim3_max_issue_per_cmd_q_per_cycle: int = 1,
 
@@ -32,7 +43,7 @@ class MemoryConfig:
         lightweight_write_latency_cycles: int = 0,
         lightweight_write_accept_latency_cycles: int = 1,
         lightweight_write_completion_policy: str = "retire",
-        lightweight_channel_bandwidth_bytes_per_cycle: int = 64,
+        lightweight_channel_bandwidth_bytes_per_cycle: float | None = None,
         lightweight_dma_granularity: int = parse_mem_cap_str("256B"),
         lightweight_address_mapping: str = "contiguous",
         lightweight_channel_interleave_bytes: int = parse_mem_cap_str("64B"),
@@ -75,6 +86,10 @@ class MemoryConfig:
 
         self.dramsim3_enable = dramsim3_enable
         self.dramsim3_module_id = dramsim3_module_id
+        if dramsim3_enable and dramsim3_src_config_path is None:
+            dramsim3_src_config_path = "GDDR6_8Gb_x16.ini"
+        self.dramsim3_src_config_path = (None if dramsim3_src_config_path is None
+                                        else str(dramsim3_src_config_path))
         self.dramsim3_config = None
         if self.dramsim3_enable:
             if not PYDRAMSIM3_AVAILABLE:
@@ -89,8 +104,27 @@ class MemoryConfig:
                 max_issue_per_cmd_q_per_cycle=dramsim3_max_issue_per_cmd_q_per_cycle,
             )
 
-        if lightweight_channel_bandwidth_bytes_per_cycle <= 0:
-            raise ValueError("lightweight_channel_bandwidth_bytes_per_cycle must be positive")
+        self.lightweight_dram_protocol = dram_protocol_from_config_name(dramsim3_src_config_path)
+        self.lightweight_bandwidth_source = "explicit"
+        if lightweight_channel_bandwidth_bytes_per_cycle is None:
+            if not dramsim3_enable and self.lightweight_dram_protocol is not None:
+                if (isinstance(processor_clock_freq, bool) or not isinstance(processor_clock_freq, Real)
+                        or not math.isfinite(processor_clock_freq) or processor_clock_freq <= 0):
+                    raise ValueError("processor_clock_freq must be positive and finite")
+                # Presets are per channel in bytes/second. All consumers share
+                # this exact fractional rate: simulator, compiler and profiler.
+                lightweight_channel_bandwidth_bytes_per_cycle = (
+                    DRAM_PROTOCOL_PEAK_BYTES_PER_SECOND[self.lightweight_dram_protocol]
+                    / processor_clock_freq)
+                self.lightweight_bandwidth_source = "protocol_preset"
+            else:
+                lightweight_channel_bandwidth_bytes_per_cycle = 64
+                self.lightweight_bandwidth_source = "default"
+        if (isinstance(lightweight_channel_bandwidth_bytes_per_cycle, bool)
+                or not isinstance(lightweight_channel_bandwidth_bytes_per_cycle, Real)
+                or not math.isfinite(lightweight_channel_bandwidth_bytes_per_cycle)
+                or lightweight_channel_bandwidth_bytes_per_cycle <= 0):
+            raise ValueError("lightweight_channel_bandwidth_bytes_per_cycle must be positive and finite")
         if lightweight_dma_granularity <= 0:
             raise ValueError("lightweight_dma_granularity must be positive")
         if lightweight_address_mapping not in ["contiguous", "burst_interleaved", "dramsim3"]:
@@ -238,9 +272,32 @@ class MemorySimulator:
         self.config = config
         self.mem_addr_offset = mem_addr_offset
         self.mem_addr_end = self.mem_addr_offset + (self.config.n_instance * self.config.n_channel_per_instance * self.config.channel_size)
+        self._channel_service_hooks: dict[int, Callable] = {}
+        self._next_channel_service_hook_id = 0
         self.reset()
+
+    def register_channel_service_hook(self, hook: Callable) -> int:
+        """Observe (key, bus_start, bus_end, bytes, is_write, bytes_per_cycle).
+
+        Queueing, row preparation, turnaround and completion latency are
+        outside this interval. Hooks also see batched and accepted writes.
+        """
+        if not callable(hook):
+            raise TypeError("A channel service hook must be callable.")
+        handle = self._next_channel_service_hook_id
+        self._next_channel_service_hook_id += 1
+        self._channel_service_hooks[handle] = hook
+        return handle
+
+    def unregister_channel_service_hook(self, handle: int) -> None:
+        """Remove one observer; existing reservations are unaffected."""
+        del self._channel_service_hooks[handle]
         
     def reset(self) -> None:
+        self._request_queue_delay_cycles = 0
+        self._channel_queue_delay_cycles = 0
+        self._scheduled_read_bytes = 0
+        self._scheduled_write_bytes = 0
         self._channel_next_free_cycle = {
             (instance_id, channel_id): 0
             for instance_id in range(self.config.n_instance)
@@ -537,6 +594,7 @@ class MemorySimulator:
         if len(request_completions) >= request_queue_depth:
             request_admit_cycle = min(request_completions)
             request_completions = self._retire_completed_bursts(request_completions, request_admit_cycle)
+        self._request_queue_delay_cycles += request_admit_cycle - current_cycle
         concurrent_requests = len(request_completions)
         saturated_requests = max(0, concurrent_requests - concurrent_gap_threshold)
         contention_gap = min(saturated_requests, concurrent_gap_limit) * concurrent_gap
@@ -595,6 +653,8 @@ class MemorySimulator:
                 row_latency = row_conflict_penalty
             dram_ready_cycle = max(command_start_cycle, bank_ready_cycle, bank_group_ready_cycle) + row_latency
             
+            self._channel_queue_delay_cycles += max(
+                0, self._channel_next_free_cycle[channel_key] - dram_ready_cycle)
             bus_start_cycle = max(dram_ready_cycle, self._channel_next_free_cycle[channel_key])
             last_is_write = self._channel_last_is_write[channel_key]
             if last_is_write is not None and last_is_write != is_write:
@@ -602,6 +662,10 @@ class MemorySimulator:
             
             transfer_cycles = max(1, math.ceil(chunk_size / bandwidth))
             bus_finish_cycle = bus_start_cycle + transfer_cycles
+            if self._channel_service_hooks:
+                for hook in tuple(self._channel_service_hooks.values()):
+                    hook(channel_key, bus_start_cycle, bus_finish_cycle,
+                         chunk_size, is_write, bandwidth)
             chunk_finish_cycle = bus_finish_cycle + base_latency
             if track_accept:
                 chunk_accept_cycle = command_start_cycle + write_accept_latency if is_write else chunk_finish_cycle
@@ -640,6 +704,10 @@ class MemorySimulator:
             issue_cycle = command_start_cycle + effective_instance_issue_gap
 
         self._instance_request_completions[instance_id].append(retire_finish_cycle)
+        if is_write:
+            self._scheduled_write_bytes += size
+        else:
+            self._scheduled_read_bytes += size
         finish_cycle = accept_finish_cycle if accept_write else retire_finish_cycle
 
         if not collect_profile:
@@ -692,6 +760,16 @@ class MemorySimulator:
         return {
             "finish_cycle": finish_cycle,
             "latency_cycles": finish_cycle - current_cycle,
+        }
+
+    @property
+    def service_counters(self) -> dict[str, int]:
+        """Actual lightweight DRAM queue delays and scheduled request bytes."""
+        return {
+            "request_queue_delay_cycles": self._request_queue_delay_cycles,
+            "channel_queue_delay_cycles": self._channel_queue_delay_cycles,
+            "scheduled_read_bytes": self._scheduled_read_bytes,
+            "scheduled_write_bytes": self._scheduled_write_bytes,
         }
 
     @property
@@ -807,6 +885,19 @@ class MemoryContext:
     @property
     def config(self) -> MemoryConfig:
         return self._config
+
+    def outstanding_retirement_cycle(self, instance_id: int) -> int:
+        """Latest already scheduled lightweight-memory request retirement.
+
+        A write-accept host job can complete before its DRAM request retires.
+        This exposes the simulator's queued retirement event to schedulers.
+        """
+        if self._simulator is None:
+            raise RuntimeError("Lightweight memory retirement is unavailable.")
+        if instance_id not in self._simulator._instance_request_completions:
+            raise ValueError(f"Invalid memory instance ID: {instance_id}")
+        return max(self._simulator._instance_request_completions[instance_id],
+                   default=0)
 
     @property
     def is_simulator_available(self) -> bool:

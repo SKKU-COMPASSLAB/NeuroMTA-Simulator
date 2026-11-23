@@ -1,6 +1,6 @@
 import math
 import random
-from typing import Any
+from typing import Any, Callable
 
 from neuromta.framework import *
 from neuromta.component.companions.booksim import BookSim2Config, pybooksim2, PYBOOKSIM2_AVAILABLE
@@ -147,10 +147,48 @@ class IcntConfig:
 class IcntSimulator:
     def __init__(self, config: IcntConfig):
         self.config = config
+        self._link_service_hooks: dict[int, Callable] = {}
+        self._next_link_service_hook_id = 0
         self.reset()
+
+    def register_link_service_hook(self, hook: Callable) -> int:
+        """Observe (key, start, end, n_flits, flit_size, flits_per_cycle).
+
+        Times describe the reserved physical serialization interval, which
+        may lie ahead of the device clock. Hooks survive simulator reset.
+        """
+        if not callable(hook):
+            raise TypeError("A link service hook must be callable.")
+        handle = self._next_link_service_hook_id
+        self._next_link_service_hook_id += 1
+        self._link_service_hooks[handle] = hook
+        return handle
+
+    def unregister_link_service_hook(self, handle: int) -> None:
+        """Remove one observer without changing the service schedule."""
+        del self._link_service_hooks[handle]
+
+    def physical_channel_keys(self) -> tuple[tuple, ...]:
+        """Enumerate every physical channel, including unused channels."""
+        keys = {}
+        rows, columns = self.config.shape
+        for subnet in range(self.config.subnets):
+            for y in range(rows):
+                for x in range(columns):
+                    for dy, dx, direction in ((-1, 0, "N"), (1, 0, "S"),
+                                               (0, -1, "W"), (0, 1, "E")):
+                        target = (y + dy, x + dx)
+                        if 0 <= target[0] < rows and 0 <= target[1] < columns:
+                            keys[self._physical_channel_key(
+                                subnet, (y, x), target, direction)] = None
+        return tuple(keys)
         
     def reset(self) -> None:
         self._resource_next_free_cycle: dict[tuple, int] = {}
+        # Sum actual scheduler waits at each physical resource. A packet may
+        # contribute at several links; this is link-cycle demand, not wall time.
+        self._queue_delay_cycles: dict[str, int] = {}
+        self._scheduled_flit_bytes = 0
         
     def node_id_to_coord(self, node_id: int) -> tuple[int, int]:
         n_nodes = self.config.shape[0] * self.config.shape[1]
@@ -257,6 +295,9 @@ class IcntSimulator:
     
     def _reserve_resource_cycles(self, key: tuple, ready_cycle: int, hold_cycles: int) -> tuple[int, int]:
         start_cycle = max(ready_cycle, self._resource_next_free_cycle.get(key, 0))
+        kind = key[0]
+        self._queue_delay_cycles[kind] = (
+            self._queue_delay_cycles.get(kind, 0) + start_cycle - ready_cycle)
         finish_cycle = start_cycle + hold_cycles
         self._resource_next_free_cycle[key] = finish_cycle
         return start_cycle, finish_cycle
@@ -286,6 +327,7 @@ class IcntSimulator:
         profile: bool,
     ) -> int | dict:
         flits_per_channel, injection_rate, egress_rate, router_latency, link_latency, router_alloc_cycles, packet_startup_cycles, min_packet_cycles = timing
+        self._scheduled_flit_bytes += n_flits * self.config.flit_size
         serialization_cycles = max(1, math.ceil(n_flits / flits_per_channel))
         injection_cycles = max(1, math.ceil(n_flits / injection_rate))
         egress_cycles = max(1, math.ceil(n_flits / egress_rate))
@@ -322,6 +364,10 @@ class IcntSimulator:
             channel_key = self._physical_channel_key(subnet, hop_src, hop_dst, direction)
             channel_ready = router_finish + router_latency
             channel_start, channel_finish = self._reserve_resource_cycles(channel_key, channel_ready, serialization_cycles)
+            if self._link_service_hooks:
+                for hook in tuple(self._link_service_hooks.values()):
+                    hook(channel_key, channel_start, channel_finish, n_flits,
+                         self.config.flit_size, flits_per_channel)
             if profile:
                 scheduled_resources.append({
                     "kind": "physical_channel", "key": channel_key, "src_coord": hop_src,
@@ -457,6 +503,16 @@ class IcntSimulator:
             "is_response": is_response,
             "payloads": payloads,
         }
+
+    @property
+    def queue_delay_cycles(self) -> dict[str, int]:
+        """Accumulated actual queue-delay cycles by NoC resource kind."""
+        return dict(self._queue_delay_cycles)
+
+    @property
+    def scheduled_flit_bytes(self) -> int:
+        """Payload bytes after NoC flit rounding, counted once per payload."""
+        return self._scheduled_flit_bytes
 
     @property
     def resource_next_free_cycle(self) -> dict[tuple, int]:

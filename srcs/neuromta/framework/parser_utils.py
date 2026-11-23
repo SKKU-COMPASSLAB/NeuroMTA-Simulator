@@ -7,7 +7,7 @@ __all__ = [
     "M_UNIT",
     "G_UNIT",
     "T_UNIT",
-    
+    "parse_ops_str",
     "parse_freq_str",
     "parse_mem_cap_str",
     "parse_arguments",
@@ -57,6 +57,17 @@ def parse_mem_cap_str(expr: str) -> int:
         except:
             raise Exception(f"Invalid memory capacity expression: {expr}")
     return expr
+
+
+def parse_ops_str(expr: str) -> float:
+    value = expr.strip()
+    try:
+        for suffix, scale in (("tops", 1e12), ("gops", 1e9), ("mops", 1e6), ("kops", 1e3), ("ops", 1)):
+            if value.lower().endswith(suffix):
+                return float(value[:-len(suffix)]) * scale
+        return float(value)
+    except ValueError as error:
+        raise ValueError(f"Invalid operations/second expression: {expr}") from error
 
 
 def parse_arguments(args: list[Any], kwargs: dict[str, Any], param_names: list[str] | str) -> dict[str, Any]:
