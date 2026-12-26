@@ -1,0 +1,482 @@
+{
+  "schema_version": 1,
+  "phase": "step1_contract",
+  "status": "specification_not_production_implementation",
+  "operators": {
+    "S01": {
+      "name": "inference_batch_norm_affine",
+      "api": "mesh_batch_norm_inference(x, scale, shift)",
+      "module": "api/blas.py",
+      "kernel_type": "ELEMENTWISE",
+      "expression": "x * scale + shift",
+      "parameters": "channel vectors of length C, same dtype, broadcast over other axes",
+      "constant_preparation": "scale/shift derived before inference; no running-stat reduction per request",
+      "folding": "only direct Conv->BN chains; preserve residual/activation ordering",
+      "implemented": false
+    },
+    "S02": {
+      "name": "hard_activations",
+      "apis": [
+        "mesh_relu6(x)",
+        "mesh_hard_sigmoid(x)",
+        "mesh_hard_swish(x)"
+      ],
+      "module": "api/blas.py",
+      "kernel_type": "ELEMENTWISE",
+      "expressions": {
+        "relu6": "clamp(x,0,6)",
+        "hard_sigmoid": "clamp(x+3,0,6)/6",
+        "hard_swish": "x*clamp(x+3,0,6)/6"
+      },
+      "implemented": false
+    },
+    "S04": {
+      "name": "constant_pad",
+      "api": "mesh_pad(x, padding, value=0)",
+      "module": "api/tensor.py",
+      "kernel_type": "MEMCOPY",
+      "operation": "pad",
+      "kwargs": [
+        "padding",
+        "value"
+      ],
+      "shape_rule": "output[d]=input[d]+padding[d][0]+padding[d][1]",
+      "padding_order": "one [before,after] pair per input axis in logical tensor order",
+      "source_rule": "source=output-before; in-range coordinates read input, remaining coordinates fill",
+      "rejected": [
+        "negative/cropping padding",
+        "pair count != rank",
+        "non-constant padding modes"
+      ],
+      "traffic": "read valid input only; write entire output; fill creates no fake DRAM source",
+      "implemented": false
+    },
+    "S05": {
+      "name": "nearest_resize",
+      "api": "mesh_interpolate(x, size, mode=\"nearest\", align_corners=None, coordinate_mode=None)",
+      "module": "api/sampling.py",
+      "kernel_type": "MEMCOPY",
+      "operation": "nearest_resize",
+      "kwargs": [
+        "coordinate_mode"
+      ],
+      "output_size_source": "output tensor shape",
+      "accepted_coordinate_modes": [
+        "asymmetric"
+      ],
+      "default_coordinate_mode": "asymmetric",
+      "align_corners": "must be None, including rejecting False",
+      "axis_source_rule": "min(input_size-1, floor(output_index*input_size/output_size))",
+      "rejected": [
+        "nearest-exact",
+        "antialias",
+        "scale_factor",
+        "1D/3D",
+        "non-NHWC rank"
+      ],
+      "implemented": false
+    },
+    "S06": {
+      "name": "bilinear_resize",
+      "api": "mesh_interpolate(x, size, mode=\"bilinear\", align_corners=None, coordinate_mode=None)",
+      "module": "api/sampling.py",
+      "kernel_type": "ELEMENTWISE",
+      "operation": "bilinear_resize",
+      "kwargs": [
+        "coordinate_mode"
+      ],
+      "output_size_source": "output tensor shape",
+      "accepted_coordinate_modes": [
+        "half_pixel",
+        "align_corners",
+        "asymmetric"
+      ],
+      "default_coordinate_mode": "half_pixel",
+      "resolve_coordinate_mode": "if coordinate_mode is None, True align_corners selects align_corners; False/None selects half_pixel; explicit coordinate_mode is authoritative when flag is None",
+      "flag_consistency": "when align_corners is not None, it must equal (coordinate_mode == align_corners) after resolution",
+      "axis_source_rules": {
+        "half_pixel": "(j+0.5)*I/O-0.5",
+        "align_corners": "j*(I-1)/(O-1) if O>1 else 0",
+        "asymmetric": "j*I/O"
+      },
+      "boundary": "edge clamp; floor/ceil neighbors after coordinate transformation",
+      "out_of_place": true,
+      "max_neighbors": 4,
+      "buffering": "deduplicate input tiles per reuse scope; stream capacity-limited steps; preserve ping-pong slot safety",
+      "rejected": [
+        "bicubic",
+        "antialias",
+        "scale_factor",
+        "1D/3D",
+        "conflicting coordinate flags"
+      ],
+      "implemented": false
+    },
+    "S08": {
+      "name": "state_layout_summary_mask",
+      "api": "existing copy/view/reduction/sdpa APIs plus EmformerState",
+      "kernel_types": [
+        "MEMCOPY",
+        "REDUCTION",
+        "ELEMENTWISE",
+        "SDPA"
+      ],
+      "new_global_operator_required": false,
+      "implemented": "model integration deferred",
+      "rules": [
+        "views preserve alias/valid extent",
+        "copy if layout cannot be represented as view",
+        "state commit ordered per stream",
+        "summary token not appended to external output"
+      ]
+    },
+    "S09": {
+      "name": "yolox_grid_decode",
+      "api": "model-local helper using existing arithmetic APIs",
+      "kernel_type": "ELEMENTWISE",
+      "new_global_operator_required": false,
+      "rules": [
+        "xy=(raw_xy+grid)*stride",
+        "wh=exp(raw_wh)*stride",
+        "sigmoid objectness/classes",
+        "no selection or compaction"
+      ],
+      "grid": "immutable per resolution; level order 8,16,32 with row-major coordinates",
+      "implemented": "model integration deferred"
+    },
+    "S11": {
+      "name": "space_to_depth",
+      "api": "mesh_space_to_depth(x, block_size=2)",
+      "module": "api/tensor.py",
+      "kernel_type": "MEMCOPY",
+      "operation": "space_to_depth",
+      "kwargs": [],
+      "block_size": 2,
+      "block_size_is_compile_time_constant": true,
+      "order_argument": false,
+      "order_descriptor_field": false,
+      "offsets": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "channel_rule": "out[b,h,w,p*C+c]=in[b,2*h+offsets[p][0],2*w+offsets[p][1],c]",
+      "output_shape_rule": "[B,H/2,W/2,4*C]",
+      "rejected": [
+        "block_size != 2",
+        "odd height/width",
+        "rank != 4"
+      ],
+      "implemented": false
+    },
+    "S12": {
+      "name": "planenet_pyramid_pooling",
+      "api": "model-local helper using AvgPool/Conv/interpolate/cat",
+      "new_global_operator_required": false,
+      "input_size": [
+        24,
+        32
+      ],
+      "pool_kernel_stride": [
+        [
+          24,
+          32
+        ],
+        [
+          12,
+          16
+        ],
+        [
+          6,
+          8
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "pool_output_sizes": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          2
+        ],
+        [
+          4,
+          4
+        ],
+        [
+          8,
+          8
+        ]
+      ],
+      "projection_channels": 512,
+      "resize_mode": "bilinear_asymmetric",
+      "concat_input_channels": [
+        2048,
+        512,
+        512,
+        512,
+        512
+      ],
+      "implemented": "model integration deferred"
+    }
+  },
+  "reference_cases": {
+    "axis_sampling": [
+      {
+        "input_size": 3,
+        "output_size": 5,
+        "nearest_asymmetric": [
+          0,
+          0,
+          1,
+          1,
+          2
+        ],
+        "bilinear_half_pixel_clamped": [
+          0,
+          0.4,
+          1,
+          1.6,
+          2
+        ],
+        "bilinear_align_corners_clamped": [
+          0,
+          0.5,
+          1,
+          1.5,
+          2
+        ],
+        "bilinear_asymmetric_clamped": [
+          0,
+          0.6,
+          1.2,
+          1.8,
+          2
+        ]
+      },
+      {
+        "input_size": 3,
+        "output_size": 1,
+        "nearest_asymmetric": [
+          0
+        ],
+        "bilinear_half_pixel_clamped": [
+          1
+        ],
+        "bilinear_align_corners_clamped": [
+          0
+        ],
+        "bilinear_asymmetric_clamped": [
+          0
+        ]
+      }
+    ],
+    "focus_single_channel": {
+      "input_shape": [
+        1,
+        2,
+        2,
+        1
+      ],
+      "input_flat": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "output_shape": [
+        1,
+        1,
+        1,
+        4
+      ],
+      "expected_flat": [
+        0,
+        2,
+        1,
+        3
+      ]
+    },
+    "focus_two_channels": {
+      "input_shape": [
+        1,
+        2,
+        2,
+        2
+      ],
+      "input_flat": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "output_shape": [
+        1,
+        1,
+        1,
+        8
+      ],
+      "expected_flat": [
+        0,
+        1,
+        4,
+        5,
+        2,
+        3,
+        6,
+        7
+      ]
+    },
+    "pad": {
+      "input_shape": [
+        1,
+        2,
+        3,
+        1
+      ],
+      "padding": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "value": 0,
+      "output_shape": [
+        1,
+        3,
+        5,
+        1
+      ]
+    },
+    "same_upper": [
+      {
+        "input_size": 6,
+        "kernel": 3,
+        "stride": 2,
+        "dilation": 1,
+        "output_size": 3,
+        "before": 0,
+        "after": 1
+      },
+      {
+        "input_size": 5,
+        "kernel": 3,
+        "stride": 2,
+        "dilation": 1,
+        "output_size": 3,
+        "before": 1,
+        "after": 1
+      },
+      {
+        "input_size": 24,
+        "kernel": 3,
+        "stride": 1,
+        "dilation": 2,
+        "output_size": 24,
+        "before": 2,
+        "after": 2
+      }
+    ],
+    "coordinate_flag_cases": [
+      {
+        "mode": "nearest",
+        "align_corners": null,
+        "coordinate_mode": null,
+        "resolved": "asymmetric"
+      },
+      {
+        "mode": "nearest",
+        "align_corners": false,
+        "coordinate_mode": null,
+        "error": true
+      },
+      {
+        "mode": "bilinear",
+        "align_corners": null,
+        "coordinate_mode": null,
+        "resolved": "half_pixel"
+      },
+      {
+        "mode": "bilinear",
+        "align_corners": true,
+        "coordinate_mode": null,
+        "resolved": "align_corners"
+      },
+      {
+        "mode": "bilinear",
+        "align_corners": false,
+        "coordinate_mode": "asymmetric",
+        "resolved": "asymmetric"
+      },
+      {
+        "mode": "bilinear",
+        "align_corners": true,
+        "coordinate_mode": "half_pixel",
+        "error": true
+      },
+      {
+        "mode": "bilinear",
+        "align_corners": false,
+        "coordinate_mode": "align_corners",
+        "error": true
+      }
+    ]
+  },
+  "common": {
+    "data_values_required_at_runtime": false,
+    "geometry_is_source_coordinate_rule_not_per_pixel_map": true,
+    "kwargs_are_not_fixed_binary_encoding": true,
+    "source_output_shapes_stored_in_tensor_descriptors": true,
+    "program_sharing": "one parameterized rule plus GroupRange; not one Program per output tile/core",
+    "physical_addresses": "runtime binds tensor tile plus byte offset after placement",
+    "group_writes": "independent disjoint output tiles",
+    "static_copy_program": "shared implementation may dispatch on operation; no mandatory class per operation",
+    "legacy_default_operations_unchanged": true,
+    "buffer_reference_and_alignment_rules": "reuse current compiled-plan contract",
+    "unsupported_operations": [
+      "RESAMPLE enum",
+      "SELECTION enum",
+      "roi_align",
+      "crop_and_resize",
+      "grid_sample",
+      "conv_transpose2d",
+      "nms",
+      "topk",
+      "crf"
+    ]
+  }
+}

@@ -4,7 +4,7 @@ from typing import Any, Callable
 
 from neuromta.framework.parser_utils import parse_mem_cap_str, parse_freq_str
 from neuromta.component.companions.dramsim import DRAMSim3Config, PYDRAMSIM3_AVAILABLE
-from srcs.neuromta.component.context.mem_bandwidth import (
+from neuromta.component.context.memory_bandwidth import (
     DRAM_PROTOCOL_PEAK_BYTES_PER_SECOND, dram_protocol_from_config_name,
 )
 

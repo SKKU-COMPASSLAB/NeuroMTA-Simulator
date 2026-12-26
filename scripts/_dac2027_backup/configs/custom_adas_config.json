@@ -1,0 +1,34 @@
+{
+  "device_config": "medium",
+  "icnt_flit_size": "64B",
+  "icnt_channel_speedup": 8,
+  "icnt_injection_speedup": 8,
+  "icnt_egress_speedup": 8,
+  "ccg_ops_per_seconds": "512GOPS",
+  "dma_ch_per_instance": 1,
+
+  "object_image_size": 416,
+  "object_depth": 0.33,
+  "object_width": 0.25,
+  "object_batch_size": 4,
+  "object_num_classes": 10,
+  "road_image_size": [
+    1024,
+    2048
+  ],
+  "road_expansion": 6,
+  "road_num_classes": 19,
+  "driver_image_size": 224,
+  "driver_width": 1.0,
+  "driver_num_classes": 4,
+  "domain_size_ratio": [
+    1,
+    2,
+    1
+  ],
+  "slo_ms": {
+    "object.det": 33.33,
+    "road.seg": 33.33,
+    "driver.monitor": 25.0
+  }
+}

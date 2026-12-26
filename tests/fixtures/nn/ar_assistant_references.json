@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "audit_date": "2026-11-10",
+  "references": {
+    "key_res8_narrow": {
+      "repository": "https://github.com/castorini/honk",
+      "commit": "c3aae750c428520ba340961bddd526f9c999bb93",
+      "commit_date": "2020-02-29T19:25:47Z",
+      "files": [
+        {
+          "path": "utils/model.py",
+          "sha256": "a3f12df23a7d21ca6926ae72edb583ecdec4f14565ca64f310fbd5e47a99f0ad",
+          "url": "https://raw.githubusercontent.com/castorini/honk/c3aae750c428520ba340961bddd526f9c999bb93/utils/model.py"
+        }
+      ]
+    },
+    "emformer_em24l": {
+      "repository": "https://github.com/pytorch/audio",
+      "commit": "9b19155e6fce04a83704eadc85d3dfe99e520c0c",
+      "commit_date": "2026-10-27T21:30:20Z",
+      "files": [
+        {
+          "path": "src/torchaudio/models/emformer.py",
+          "sha256": "9dc0de11c61e814988290a03068b9f5215568f8758a59017c4b5f4aa612ab750",
+          "url": "https://raw.githubusercontent.com/pytorch/audio/9b19155e6fce04a83704eadc85d3dfe99e520c0c/src/torchaudio/models/emformer.py"
+        },
+        {
+          "path": "src/torchaudio/models/rnnt.py",
+          "sha256": "8f3eba9f00ddd6a193e8a411d656c0feeacf92dca07b0866d051fae93ecfdc49",
+          "url": "https://raw.githubusercontent.com/pytorch/audio/9b19155e6fce04a83704eadc85d3dfe99e520c0c/src/torchaudio/models/rnnt.py"
+        }
+      ]
+    },
+    "midas_v21_small": {
+      "repository": "https://github.com/isl-org/MiDaS",
+      "commit": "454597711a62eabcbf7d1e89f3fb9f569051ac9b",
+      "commit_date": "2024-08-23T10:20:07Z",
+      "files": [
+        {
+          "path": "midas/midas_net_custom.py",
+          "sha256": "0c3aa730942911186085acf4b1540853444f1c0575b971680101e8667ca7b6cb",
+          "url": "https://raw.githubusercontent.com/isl-org/MiDaS/454597711a62eabcbf7d1e89f3fb9f569051ac9b/midas/midas_net_custom.py"
+        },
+        {
+          "path": "midas/blocks.py",
+          "sha256": "83adff6e533cd793f3e53ef85e5ac9e2a137a86b4700c49a8e98c0f264975839",
+          "url": "https://raw.githubusercontent.com/isl-org/MiDaS/454597711a62eabcbf7d1e89f3fb9f569051ac9b/midas/blocks.py"
+        },
+        {
+          "path": "hubconf.py",
+          "sha256": "16de87e88e765ec3b334dacf21ae21980f0ad1af262159e0bdafbb92aeb54f2a",
+          "url": "https://raw.githubusercontent.com/isl-org/MiDaS/454597711a62eabcbf7d1e89f3fb9f569051ac9b/hubconf.py"
+        }
+      ]
+    },
+    "planenet": {
+      "repository": "https://github.com/art-programmer/PlaneNet",
+      "commit": "ccc4423d278388d01cb3300be992b951b90acc7a",
+      "commit_date": "2019-04-24T14:08:08Z",
+      "files": [
+        {
+          "path": "planenet.py",
+          "sha256": "8d7b7ac48dd1148787dca0367fb598ac92433ccefd2f2d9784bdadc153084c14",
+          "url": "https://raw.githubusercontent.com/art-programmer/PlaneNet/ccc4423d278388d01cb3300be992b951b90acc7a/planenet.py"
+        },
+        {
+          "path": "planenet_inference.py",
+          "sha256": "507aaeee60a65af82c886723cfc648aece098785338101208aa91dc8aa82e43a",
+          "url": "https://raw.githubusercontent.com/art-programmer/PlaneNet/ccc4423d278388d01cb3300be992b951b90acc7a/planenet_inference.py"
+        },
+        {
+          "path": "train_planenet.py",
+          "sha256": "834c08179567edb2484c9f676593aa2bab820bd05a8e9fb3e0a2f0df298b0c98",
+          "url": "https://raw.githubusercontent.com/art-programmer/PlaneNet/ccc4423d278388d01cb3300be992b951b90acc7a/train_planenet.py"
+        },
+        {
+          "path": "kaffe/tensorflow/network.py",
+          "sha256": "f84af4764c81e17fbca7169ef5c4a57c53fc95dbcd6df44639436901d6cc4e4a",
+          "url": "https://raw.githubusercontent.com/art-programmer/PlaneNet/ccc4423d278388d01cb3300be992b951b90acc7a/kaffe/tensorflow/network.py"
+        },
+        {
+          "path": "kaffe/tensorflow/__init__.py",
+          "sha256": "b0e92be21f407632bceac7389c11a0daee84e578fb51230d449a3810f802d91d",
+          "url": "https://raw.githubusercontent.com/art-programmer/PlaneNet/ccc4423d278388d01cb3300be992b951b90acc7a/kaffe/tensorflow/__init__.py"
+        }
+      ]
+    },
+    "yolox_tiny": {
+      "repository": "https://github.com/Megvii-BaseDetection/YOLOX",
+      "commit": "6ddff4824372906469a7fae2dc3206c7aa4bbaee",
+      "commit_date": "2025-06-08T03:52:54Z",
+      "files": [
+        {
+          "path": "exps/default/yolox_tiny.py",
+          "sha256": "376c31c2389d519f0526be41894761327b6fba61026a855d6bcf173840a1df56",
+          "url": "https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/6ddff4824372906469a7fae2dc3206c7aa4bbaee/exps/default/yolox_tiny.py"
+        },
+        {
+          "path": "yolox/exp/yolox_base.py",
+          "sha256": "09044d977cb729f42a4a123f6b37c46a8dfeab7e2cc6ba200cbfec4b883fe73c",
+          "url": "https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/6ddff4824372906469a7fae2dc3206c7aa4bbaee/yolox/exp/yolox_base.py"
+        },
+        {
+          "path": "yolox/models/darknet.py",
+          "sha256": "368c9db45166e863691cf7460b314d047928f90e8744c492a673b6eff9b809f3",
+          "url": "https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/6ddff4824372906469a7fae2dc3206c7aa4bbaee/yolox/models/darknet.py"
+        },
+        {
+          "path": "yolox/models/yolo_pafpn.py",
+          "sha256": "8571af557f6caacda61e54813be4be2d73c4a0889e1f876ec5586057eb2eebde",
+          "url": "https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/6ddff4824372906469a7fae2dc3206c7aa4bbaee/yolox/models/yolo_pafpn.py"
+        },
+        {
+          "path": "yolox/models/yolo_head.py",
+          "sha256": "0275bcdeb1b1d5dbd3172fc4897c75cb161f707843983bf582fb087676f969c2",
+          "url": "https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/6ddff4824372906469a7fae2dc3206c7aa4bbaee/yolox/models/yolo_head.py"
+        },
+        {
+          "path": "yolox/models/network_blocks.py",
+          "sha256": "f490240a674799f1b548ac4ca571c7f3e59d4e75efee8ebeb1e24e6e4e10d2a4",
+          "url": "https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/6ddff4824372906469a7fae2dc3206c7aa4bbaee/yolox/models/network_blocks.py"
+        }
+      ]
+    },
+    "hrvit_b1": {
+      "repository": "https://github.com/facebookresearch/HRViT",
+      "commit": "6a63b5bc829b711073019cffdcc9beb6e81547a9",
+      "commit_date": "2022-06-09T22:55:25Z",
+      "files": [
+        {
+          "path": "models/hrvit.py",
+          "sha256": "03b4ea0481f3e76758f60a7d18bddfca7ac47764f58db5d4c4b77b116a0db810",
+          "url": "https://raw.githubusercontent.com/facebookresearch/HRViT/6a63b5bc829b711073019cffdcc9beb6e81547a9/models/hrvit.py"
+        }
+      ]
+    },
+    "efficientnet_lite3": {
+      "repository": "https://github.com/rwightman/gen-efficientnet-pytorch",
+      "commit": "771ce082b2ce6d033f55b3d47c1f77389ad3c180",
+      "commit_date": "2024-06-13T23:15:42Z",
+      "files": [
+        {
+          "path": "geffnet/gen_efficientnet.py",
+          "sha256": "353ace0689f526e70e5941f4c9590b6dd88e1d063ed139f4d5a6e6c508c5e859",
+          "url": "https://raw.githubusercontent.com/rwightman/gen-efficientnet-pytorch/771ce082b2ce6d033f55b3d47c1f77389ad3c180/geffnet/gen_efficientnet.py"
+        },
+        {
+          "path": "geffnet/efficientnet_builder.py",
+          "sha256": "476cfea0edb379d0a1ecbe911556165f6bd8c59b159251326bb122b881b6b04c",
+          "url": "https://raw.githubusercontent.com/rwightman/gen-efficientnet-pytorch/771ce082b2ce6d033f55b3d47c1f77389ad3c180/geffnet/efficientnet_builder.py"
+        },
+        {
+          "path": "geffnet/conv2d_layers.py",
+          "sha256": "1ae6bc2eab9dae1822ab0cdb57342f390436ebd3ca5ae053851d4f9ab89e761c",
+          "url": "https://raw.githubusercontent.com/rwightman/gen-efficientnet-pytorch/771ce082b2ce6d033f55b3d47c1f77389ad3c180/geffnet/conv2d_layers.py"
+        }
+      ]
+    }
+  }
+}

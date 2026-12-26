@@ -1,0 +1,1957 @@
+{
+  "schema_version": 1,
+  "phase": "step1_contract",
+  "common": {
+    "dtype": "bfloat16",
+    "bytes_per_element": 2,
+    "kernel_types": [
+      "LINEAR",
+      "ELEMENTWISE",
+      "REDUCTION",
+      "MEMCOPY",
+      "CONV2D",
+      "SDPA"
+    ],
+    "input_read_and_output_device_store_included": true,
+    "host_processing_time_included": false,
+    "physical_transfer_padding_in_logical_payload": false,
+    "reference_model_execution_required": false,
+    "numeric_functionality_verified": false,
+    "graph_implementation_status": "not_implemented_in_step1",
+    "work_accounting": {
+      "mac_to_ops": 2,
+      "conv_macs": "batch * sum(valid spatial kernel positions) * Cout * Cin/groups",
+      "dense_macs_include_padding": true,
+      "scalar_ops": "account separately from MACs; activation constants follow existing cost model",
+      "traffic": "logical tensor bytes distinct from tile reads, metadata, prefetch and reuse",
+      "full_network_work_total": "compute from implemented graph in model steps; first-layer anchors frozen here"
+    },
+    "operator_reference_file": "static_operator_contracts.json",
+    "reference_manifest": "ar_assistant_references.json"
+  },
+  "models": {
+    "key_res8_narrow": {
+      "model_id": "key_res8_narrow",
+      "class_name": "KeyRes8Narrow",
+      "variant": "res8-narrow",
+      "reference_ids": [
+        "key_res8_narrow"
+      ],
+      "input_shape": [
+        1,
+        98,
+        40,
+        1
+      ],
+      "input_layout": "NHWC",
+      "input_dtype": "bfloat16",
+      "input_boundary": "mfcc",
+      "model_kwargs": {
+        "num_classes": 12
+      },
+      "expected_output_shapes": {
+        "logits": [
+          1,
+          12
+        ]
+      },
+      "operator_ids": [
+        "S01"
+      ],
+      "bn_policy": "fold_direct_conv_bn_else_affine",
+      "host_preprocessing": true,
+      "numeric_reference_execution_required": false,
+      "input_status": "specified_profile_input",
+      "export_boundary": "classification_logits",
+      "expected_stage_shapes": [
+        {
+          "name": "stem",
+          "shape": [
+            1,
+            98,
+            40,
+            19
+          ]
+        },
+        {
+          "name": "pool",
+          "shape": [
+            1,
+            24,
+            13,
+            19
+          ]
+        },
+        {
+          "name": "residual_stack",
+          "shape": [
+            1,
+            24,
+            13,
+            19
+          ]
+        },
+        {
+          "name": "global_mean",
+          "shape": [
+            1,
+            1,
+            1,
+            19
+          ]
+        }
+      ],
+      "layer_schedule": {
+        "stem": {
+          "kernel": [
+            3,
+            3
+          ],
+          "channels": 19,
+          "stride": [
+            1,
+            1
+          ],
+          "padding": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "bias": false,
+          "post_ops": [
+            "relu",
+            "avg_pool_4x3"
+          ]
+        },
+        "residual_stack": {
+          "repeats": 6,
+          "kernel": [
+            3,
+            3
+          ],
+          "channels": 19,
+          "dilation": 1,
+          "bias": false,
+          "post_ops": [
+            "relu",
+            "add_skip_on_even_layer",
+            "batch_norm"
+          ],
+          "residual_add_layers": [
+            2,
+            4,
+            6
+          ],
+          "batch_norm_layers": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "bn_affine": false,
+          "skip_update": "capture even-layer residual output BEFORE its BN"
+        },
+        "classifier": {
+          "input_features": 19,
+          "output_features": 12,
+          "bias": true
+        }
+      },
+      "public_api": {
+        "module": "neuromta.system.software.nn.key_resnet",
+        "methods": [
+          "forward(features)"
+        ]
+      },
+      "host_postprocessing": [
+        "optional_class_argmax"
+      ],
+      "profile_overrides": [
+        "MFCC height 98 instead of reference frontend height 101"
+      ],
+      "coordinate_modes": {},
+      "work_checks": [
+        {
+          "kind": "conv2d",
+          "name": "first_conv",
+          "input_shape": [
+            1,
+            98,
+            40,
+            1
+          ],
+          "output_channels": 19,
+          "kernel": [
+            3,
+            3
+          ],
+          "stride": [
+            1,
+            1
+          ],
+          "padding": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "groups": 1,
+          "output_shape": [
+            1,
+            98,
+            40,
+            19
+          ],
+          "dense_macs": 670320,
+          "valid_macs": 654664
+        }
+      ],
+      "logical_output_bytes": 24,
+      "excluded_npu_operations": [
+        "nms",
+        "topk",
+        "roi_align",
+        "crop_and_resize",
+        "crf",
+        "candidate_compaction",
+        "training_loss",
+        "sensor_preprocessing"
+      ]
+    },
+    "emformer_em24l": {
+      "model_id": "emformer_em24l",
+      "class_name": "Emformer",
+      "variant": "EM-24L",
+      "reference_ids": [
+        "emformer_em24l"
+      ],
+      "input_shape": [
+        1,
+        128,
+        512
+      ],
+      "input_layout": "BTD",
+      "input_dtype": "bfloat16",
+      "input_boundary": "encoder_features",
+      "model_kwargs": {
+        "input_dim": 512,
+        "num_layers": 24,
+        "num_heads": 8,
+        "ffn_dim": 2048,
+        "segment_length": 32,
+        "left_context_length": 16,
+        "right_context_length": 8,
+        "max_memory_size": 4,
+        "activation": "relu",
+        "tanh_on_mem": false,
+        "dropout": 0.0
+      },
+      "expected_output_shapes": {
+        "features": [
+          1,
+          128,
+          512
+        ]
+      },
+      "operator_ids": [
+        "S04",
+        "S08"
+      ],
+      "bn_policy": "fold_direct_conv_bn_else_affine",
+      "host_preprocessing": true,
+      "numeric_reference_execution_required": false,
+      "input_status": "specified_profile_input",
+      "export_boundary": "encoder_features_and_persistent_state",
+      "context_profile": {
+        "center": 32,
+        "right": 8,
+        "left": 16,
+        "max_memory": 4,
+        "activation": "relu",
+        "tanh_on_mem": false,
+        "dropout": 0.0,
+        "setting_origin": "experiment_baseline_not_XRBench_context"
+      },
+      "expected_stage_shapes": [
+        {
+          "name": "center_segment",
+          "shape": [
+            1,
+            32,
+            512
+          ]
+        },
+        {
+          "name": "right_context",
+          "shape": [
+            1,
+            8,
+            512
+          ]
+        },
+        {
+          "name": "summary",
+          "shape": [
+            1,
+            1,
+            512
+          ]
+        },
+        {
+          "name": "ffn_hidden",
+          "shape": [
+            1,
+            40,
+            2048
+          ]
+        }
+      ],
+      "segments": [
+        {
+          "center": [
+            0,
+            32
+          ],
+          "right_source": [
+            32,
+            40
+          ],
+          "right_valid": 8,
+          "right_padding": 0,
+          "past_left_valid": 0,
+          "past_memory_valid": 0,
+          "summary_queries": 1,
+          "attention_query_tokens": 41,
+          "attention_key_tokens": 40
+        },
+        {
+          "center": [
+            32,
+            64
+          ],
+          "right_source": [
+            64,
+            72
+          ],
+          "right_valid": 8,
+          "right_padding": 0,
+          "past_left_valid": 16,
+          "past_memory_valid": 1,
+          "summary_queries": 1,
+          "attention_query_tokens": 41,
+          "attention_key_tokens": 57
+        },
+        {
+          "center": [
+            64,
+            96
+          ],
+          "right_source": [
+            96,
+            104
+          ],
+          "right_valid": 8,
+          "right_padding": 0,
+          "past_left_valid": 16,
+          "past_memory_valid": 2,
+          "summary_queries": 1,
+          "attention_query_tokens": 41,
+          "attention_key_tokens": 58
+        },
+        {
+          "center": [
+            96,
+            128
+          ],
+          "right_source": [
+            128,
+            128
+          ],
+          "right_valid": 0,
+          "right_padding": 8,
+          "past_left_valid": 16,
+          "past_memory_valid": 3,
+          "summary_queries": 1,
+          "attention_query_tokens": 41,
+          "attention_key_tokens": 59
+        }
+      ],
+      "state_profile": {
+        "per_layer": {
+          "memory": [
+            1,
+            4,
+            512
+          ],
+          "left_key": [
+            1,
+            16,
+            512
+          ],
+          "left_value": [
+            1,
+            16,
+            512
+          ],
+          "past_length": [
+            1
+          ]
+        },
+        "past_length_dtype": "int32",
+        "layer_count": 24,
+        "valid_lengths": "derived from processed center tokens; mask right tail",
+        "stream_isolation": true,
+        "commit_after_center": true,
+        "memory_update": "store incoming lower-layer memory summary in this layer state; attention next_m feeds the next layer",
+        "writes_are_additional_to_logical_output_bytes": true
+      },
+      "layer_schedule": {
+        "repeat": 24,
+        "sequence": [
+          "layer_norm_input",
+          "center_summary_mean",
+          "project_query",
+          "project_memory_right_center_key_value",
+          "reuse_left_context_key_value",
+          "masked_sdpa",
+          "out_projection",
+          "attention_residual",
+          "layer_norm_ffn",
+          "linear_512_to_2048",
+          "relu",
+          "linear_2048_to_512",
+          "ffn_residual",
+          "layer_norm_output",
+          "state_update"
+        ],
+        "summary_query_can_attend": "valid center/right/left entries; cached memory columns masked",
+        "summary_is_not_output_token": true,
+        "right_context_is_recomputed_each_layer": true
+      },
+      "public_api": {
+        "module": "neuromta.system.software.nn.emformer",
+        "methods": [
+          "forward(features, state=None)",
+          "infer(chunk, state)"
+        ],
+        "forward_return": "(features, state)",
+        "infer_input_shape": [
+          1,
+          40,
+          512
+        ],
+        "infer_return_shape": [
+          1,
+          32,
+          512
+        ]
+      },
+      "host_postprocessing": [
+        "acoustic_head_and_text_decoder_out_of_scope"
+      ],
+      "coordinate_modes": {},
+      "profile_overrides": [
+        "24 layers, unlike 20-layer RNNT convenience factory",
+        "128-token call is four streaming segments, not reference full-utterance forward",
+        "zero right context padding for final segment is experiment tail policy"
+      ],
+      "work_checks": [
+        {
+          "kind": "linear",
+          "name": "center_right_summary_query",
+          "rows": 41,
+          "input_features": 512,
+          "output_features": 512,
+          "macs": 10747904
+        }
+      ],
+      "logical_output_bytes": 131072,
+      "excluded_npu_operations": [
+        "nms",
+        "topk",
+        "roi_align",
+        "crop_and_resize",
+        "crf",
+        "candidate_compaction",
+        "training_loss",
+        "sensor_preprocessing"
+      ],
+      "segments_state_assumption": "cold start; steady-state requests derive valid lengths from incoming state instead"
+    },
+    "hrvit_b1": {
+      "model_id": "hrvit_b1",
+      "class_name": "HRViTB1",
+      "variant": "b1_backbone_segformer_head",
+      "reference_ids": [
+        "hrvit_b1"
+      ],
+      "input_shape": [
+        1,
+        224,
+        224,
+        3
+      ],
+      "input_layout": "NHWC",
+      "input_dtype": "bfloat16",
+      "input_boundary": "network_image",
+      "model_kwargs": {
+        "image_size": [
+          224,
+          224
+        ],
+        "num_classes": 150,
+        "head": "segformer",
+        "head_width": 256
+      },
+      "expected_output_shapes": {
+        "logits": [
+          1,
+          224,
+          224,
+          150
+        ]
+      },
+      "operator_ids": [
+        "S01",
+        "S02",
+        "S04",
+        "S05",
+        "S06",
+        "S08"
+      ],
+      "bn_policy": "fold_direct_conv_bn_else_affine",
+      "host_preprocessing": true,
+      "numeric_reference_execution_required": false,
+      "input_status": "specified_profile_input",
+      "export_boundary": "dense_segmentation_logits",
+      "expected_stage_shapes": [
+        {
+          "name": "stem_1",
+          "shape": [
+            1,
+            112,
+            112,
+            32
+          ]
+        },
+        {
+          "name": "stem_2",
+          "shape": [
+            1,
+            56,
+            56,
+            64
+          ]
+        },
+        {
+          "name": "branch_1",
+          "shape": [
+            1,
+            56,
+            56,
+            32
+          ]
+        },
+        {
+          "name": "branch_2",
+          "shape": [
+            1,
+            28,
+            28,
+            64
+          ]
+        },
+        {
+          "name": "branch_3",
+          "shape": [
+            1,
+            14,
+            14,
+            128
+          ]
+        },
+        {
+          "name": "branch_4",
+          "shape": [
+            1,
+            7,
+            7,
+            256
+          ]
+        }
+      ],
+      "layer_schedule": {
+        "stages": [
+          {
+            "name": "stage_1",
+            "channels": [
+              32
+            ],
+            "block_repeats": [
+              1
+            ],
+            "output_shapes": [
+              [
+                1,
+                56,
+                56,
+                32
+              ]
+            ]
+          },
+          {
+            "name": "stage_2",
+            "channels": [
+              32,
+              64
+            ],
+            "block_repeats": [
+              1,
+              1
+            ],
+            "output_shapes": [
+              [
+                1,
+                56,
+                56,
+                32
+              ],
+              [
+                1,
+                28,
+                28,
+                64
+              ]
+            ]
+          },
+          {
+            "name": "stage_3",
+            "channels": [
+              32,
+              64,
+              128
+            ],
+            "block_repeats": [
+              1,
+              1,
+              6
+            ],
+            "output_shapes": [
+              [
+                1,
+                56,
+                56,
+                32
+              ],
+              [
+                1,
+                28,
+                28,
+                64
+              ],
+              [
+                1,
+                14,
+                14,
+                128
+              ]
+            ]
+          },
+          {
+            "name": "stage_4",
+            "channels": [
+              32,
+              64,
+              128
+            ],
+            "block_repeats": [
+              1,
+              1,
+              6
+            ],
+            "output_shapes": [
+              [
+                1,
+                56,
+                56,
+                32
+              ],
+              [
+                1,
+                28,
+                28,
+                64
+              ],
+              [
+                1,
+                14,
+                14,
+                128
+              ]
+            ]
+          },
+          {
+            "name": "stage_5",
+            "channels": [
+              32,
+              64,
+              128,
+              256
+            ],
+            "block_repeats": [
+              1,
+              1,
+              6,
+              2
+            ],
+            "output_shapes": [
+              [
+                1,
+                56,
+                56,
+                32
+              ],
+              [
+                1,
+                28,
+                28,
+                64
+              ],
+              [
+                1,
+                14,
+                14,
+                128
+              ],
+              [
+                1,
+                7,
+                7,
+                256
+              ]
+            ]
+          },
+          {
+            "name": "stage_6",
+            "channels": [
+              32,
+              64,
+              128,
+              256
+            ],
+            "block_repeats": [
+              1,
+              1,
+              2,
+              2
+            ],
+            "output_shapes": [
+              [
+                1,
+                56,
+                56,
+                32
+              ],
+              [
+                1,
+                28,
+                28,
+                64
+              ],
+              [
+                1,
+                14,
+                14,
+                128
+              ],
+              [
+                1,
+                7,
+                7,
+                256
+              ]
+            ]
+          }
+        ],
+        "window_sizes": [
+          1,
+          2,
+          7,
+          7
+        ],
+        "head_dim": 32,
+        "mlp_ratios": [
+          4,
+          4,
+          4,
+          4
+        ],
+        "block_count_per_branch": [
+          6,
+          5,
+          20,
+          4
+        ],
+        "block_sequence": [
+          "attention_layer_norm",
+          "attention_plus_DES_residual",
+          "ffn_layer_norm",
+          "MixCFN_residual"
+        ],
+        "qv_projection_output_factor": 2,
+        "key_shares_value": true,
+        "attention_sequence": [
+          "query_value_projection",
+          "split_horizontal_vertical",
+          "parallel_hardswish_depthwise_3x3",
+          "stripe_sdpa",
+          "concat_add_parallel",
+          "hard_swish",
+          "out_projection",
+          "batch_norm"
+        ],
+        "patch_embed": "pointwise 1x1 projection, then depthwise 3x3, then layer norm per stage/branch",
+        "mix_cfn": "expand 4x; split hidden channels into depthwise 3x3 and 5x5 halves; GELU; project",
+        "DES": "two factored linear transforms with GELU; retain factorization",
+        "branch_half_head_dims": [
+          16,
+          32,
+          32,
+          32
+        ],
+        "decoder": {
+          "origin": "experiment_baseline",
+          "projection_channels": 256,
+          "fusion_channels": 256,
+          "concat_channels": 1024,
+          "fusion_kernel": [
+            1,
+            1
+          ],
+          "fusion_post_ops": [
+            "batch_norm",
+            "relu"
+          ],
+          "class_projection_channels": 150,
+          "output_size": [
+            224,
+            224
+          ]
+        },
+        "classification_head_enabled": false,
+        "fusion_downsample": "depthwise kernel=(stride+1), stride=2**level_distance, then pointwise projection; BN after each",
+        "DES_factors": [
+          {
+            "channels": 32,
+            "p": 8,
+            "k": 4
+          },
+          {
+            "channels": 64,
+            "p": 8,
+            "k": 8
+          },
+          {
+            "channels": 128,
+            "p": 16,
+            "k": 8
+          },
+          {
+            "channels": 256,
+            "p": 16,
+            "k": 16
+          }
+        ]
+      },
+      "public_api": {
+        "module": "neuromta.system.software.nn.hrvit",
+        "methods": [
+          "forward_features(image)",
+          "forward(image)"
+        ]
+      },
+      "coordinate_modes": {
+        "cross_resolution_fusion": "nearest_asymmetric",
+        "decoder": "bilinear_half_pixel"
+      },
+      "host_postprocessing": [
+        "optional_class_argmax"
+      ],
+      "profile_overrides": [
+        "segmentation decoder is specified here, not the reference classification head"
+      ],
+      "work_checks": [
+        {
+          "kind": "conv2d",
+          "name": "first_conv",
+          "input_shape": [
+            1,
+            224,
+            224,
+            3
+          ],
+          "output_channels": 32,
+          "kernel": [
+            3,
+            3
+          ],
+          "stride": [
+            2,
+            2
+          ],
+          "padding": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "groups": 1,
+          "output_shape": [
+            1,
+            112,
+            112,
+            32
+          ],
+          "dense_macs": 10838016,
+          "valid_macs": 10773600
+        }
+      ],
+      "logical_output_bytes": 15052800,
+      "excluded_npu_operations": [
+        "nms",
+        "topk",
+        "roi_align",
+        "crop_and_resize",
+        "crf",
+        "candidate_compaction",
+        "training_loss",
+        "sensor_preprocessing"
+      ]
+    },
+    "yolox_tiny": {
+      "model_id": "yolox_tiny",
+      "class_name": "YOLOXTiny",
+      "variant": "tiny",
+      "reference_ids": [
+        "yolox_tiny"
+      ],
+      "input_shape": [
+        1,
+        416,
+        416,
+        3
+      ],
+      "input_layout": "NHWC",
+      "input_dtype": "bfloat16",
+      "input_boundary": "network_image",
+      "model_kwargs": {
+        "image_size": [
+          416,
+          416
+        ],
+        "num_classes": 80,
+        "depth": 0.33,
+        "width": 0.375
+      },
+      "expected_output_shapes": {
+        "detections": [
+          1,
+          3549,
+          85
+        ]
+      },
+      "operator_ids": [
+        "S01",
+        "S05",
+        "S09",
+        "S11"
+      ],
+      "bn_policy": "fold_direct_conv_bn_else_affine",
+      "host_preprocessing": true,
+      "numeric_reference_execution_required": false,
+      "input_status": "reference_tiny_input",
+      "export_boundary": "decoded_dense_pre_nms",
+      "decode_in_npu": true,
+      "expected_stage_shapes": [
+        {
+          "name": "focus",
+          "shape": [
+            1,
+            208,
+            208,
+            12
+          ]
+        },
+        {
+          "name": "stem",
+          "shape": [
+            1,
+            208,
+            208,
+            24
+          ]
+        },
+        {
+          "name": "dark2",
+          "shape": [
+            1,
+            104,
+            104,
+            48
+          ]
+        },
+        {
+          "name": "dark3",
+          "shape": [
+            1,
+            52,
+            52,
+            96
+          ]
+        },
+        {
+          "name": "dark4",
+          "shape": [
+            1,
+            26,
+            26,
+            192
+          ]
+        },
+        {
+          "name": "dark5",
+          "shape": [
+            1,
+            13,
+            13,
+            384
+          ]
+        },
+        {
+          "name": "neck_bottom_up_concat_16",
+          "shape": [
+            1,
+            26,
+            26,
+            192
+          ]
+        },
+        {
+          "name": "neck_bottom_up_concat_32",
+          "shape": [
+            1,
+            13,
+            13,
+            384
+          ]
+        },
+        {
+          "name": "head8",
+          "shape": [
+            1,
+            52,
+            52,
+            85
+          ]
+        },
+        {
+          "name": "head16",
+          "shape": [
+            1,
+            26,
+            26,
+            85
+          ]
+        },
+        {
+          "name": "head32",
+          "shape": [
+            1,
+            13,
+            13,
+            85
+          ]
+        }
+      ],
+      "layer_schedule": {
+        "base_channels": 24,
+        "base_depth": 1,
+        "depthwise": false,
+        "activation": "silu",
+        "backbone_csp_repeats": [
+          1,
+          3,
+          3,
+          1
+        ],
+        "spp_pool_kernels": [
+          5,
+          9,
+          13
+        ],
+        "neck_csp_repeats": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "neck_bottom_up_concat_sources": [
+          [
+            "downsample_pan_out2",
+            "fpn_out1"
+          ],
+          [
+            "downsample_pan_out1",
+            "fpn_out0"
+          ]
+        ],
+        "neck_csp_input_channels": [
+          384,
+          192,
+          192,
+          384
+        ],
+        "neck_csp_output_channels": [
+          192,
+          96,
+          192,
+          384
+        ],
+        "head_strides": [
+          8,
+          16,
+          32
+        ],
+        "head_hidden_channels": 96,
+        "classification_convs_per_head": 2,
+        "regression_convs_per_head": 2,
+        "prediction_channels": {
+          "box": 4,
+          "objectness": 1,
+          "classes": 80
+        },
+        "grid_order": "stride 8 then 16 then 32; row-major within level",
+        "decode": [
+          "xy=(raw_xy+grid)*stride",
+          "wh=exp(raw_wh)*stride",
+          "objectness=sigmoid(raw_obj)",
+          "class_scores=sigmoid(raw_cls)"
+        ]
+      },
+      "public_api": {
+        "module": "neuromta.system.software.nn.yolox_tiny",
+        "methods": [
+          "forward(image)"
+        ]
+      },
+      "host_postprocessing": [
+        "class_score_selection",
+        "threshold_filtering",
+        "sorting_and_compaction",
+        "nms",
+        "formatting"
+      ],
+      "coordinate_modes": {
+        "neck": "nearest_asymmetric"
+      },
+      "profile_overrides": [],
+      "work_checks": [
+        {
+          "kind": "conv2d",
+          "name": "first_conv",
+          "input_shape": [
+            1,
+            208,
+            208,
+            12
+          ],
+          "output_channels": 24,
+          "kernel": [
+            3,
+            3
+          ],
+          "stride": [
+            1,
+            1
+          ],
+          "padding": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "groups": 1,
+          "output_shape": [
+            1,
+            208,
+            208,
+            24
+          ],
+          "dense_macs": 112140288,
+          "valid_macs": 111422592
+        }
+      ],
+      "logical_output_bytes": 603330,
+      "excluded_npu_operations": [
+        "nms",
+        "topk",
+        "roi_align",
+        "crop_and_resize",
+        "crf",
+        "candidate_compaction",
+        "training_loss",
+        "sensor_preprocessing"
+      ]
+    },
+    "midas_v21_small": {
+      "model_id": "midas_v21_small",
+      "class_name": "MiDaSV21Small",
+      "variant": "efficientnet_lite3_small",
+      "reference_ids": [
+        "midas_v21_small",
+        "efficientnet_lite3"
+      ],
+      "input_shape": [
+        1,
+        192,
+        256,
+        3
+      ],
+      "input_layout": "NHWC",
+      "input_dtype": "bfloat16",
+      "input_boundary": "network_image",
+      "model_kwargs": {
+        "image_size": [
+          192,
+          256
+        ],
+        "features": 64,
+        "expand": true,
+        "non_negative": true
+      },
+      "expected_output_shapes": {
+        "inverse_depth": [
+          1,
+          192,
+          256,
+          1
+        ]
+      },
+      "operator_ids": [
+        "S01",
+        "S02",
+        "S06"
+      ],
+      "bn_policy": "fold_direct_conv_bn_else_affine",
+      "host_preprocessing": true,
+      "numeric_reference_execution_required": false,
+      "input_status": "experiment_profile_input",
+      "export_boundary": "relative_inverse_depth",
+      "expected_stage_shapes": [
+        {
+          "name": "stem",
+          "shape": [
+            1,
+            96,
+            128,
+            32
+          ]
+        },
+        {
+          "name": "layer1",
+          "shape": [
+            1,
+            48,
+            64,
+            32
+          ]
+        },
+        {
+          "name": "layer2",
+          "shape": [
+            1,
+            24,
+            32,
+            48
+          ]
+        },
+        {
+          "name": "layer3",
+          "shape": [
+            1,
+            12,
+            16,
+            136
+          ]
+        },
+        {
+          "name": "layer4",
+          "shape": [
+            1,
+            6,
+            8,
+            384
+          ]
+        },
+        {
+          "name": "path4",
+          "shape": [
+            1,
+            12,
+            16,
+            256
+          ]
+        },
+        {
+          "name": "path3",
+          "shape": [
+            1,
+            24,
+            32,
+            128
+          ]
+        },
+        {
+          "name": "path2",
+          "shape": [
+            1,
+            48,
+            64,
+            64
+          ]
+        },
+        {
+          "name": "path1",
+          "shape": [
+            1,
+            96,
+            128,
+            64
+          ]
+        }
+      ],
+      "layer_schedule": {
+        "encoder_stem_channels": 32,
+        "encoder_channel_multiplier": 1.2,
+        "encoder_depth_multiplier": 1.4,
+        "encoder_stages": [
+          {
+            "name": "blocks.0",
+            "kind": "depthwise_separable",
+            "repeats": 1,
+            "kernel": 3,
+            "first_stride": 1,
+            "expansion": 1,
+            "input_channels": 32,
+            "output_channels": 24,
+            "output_shape": [
+              1,
+              96,
+              128,
+              24
+            ],
+            "se": false
+          },
+          {
+            "name": "blocks.1",
+            "kind": "inverted_residual",
+            "repeats": 3,
+            "kernel": 3,
+            "first_stride": 2,
+            "expansion": 6,
+            "input_channels": 24,
+            "output_channels": 32,
+            "output_shape": [
+              1,
+              48,
+              64,
+              32
+            ],
+            "se": false
+          },
+          {
+            "name": "blocks.2",
+            "kind": "inverted_residual",
+            "repeats": 3,
+            "kernel": 5,
+            "first_stride": 2,
+            "expansion": 6,
+            "input_channels": 32,
+            "output_channels": 48,
+            "output_shape": [
+              1,
+              24,
+              32,
+              48
+            ],
+            "se": false
+          },
+          {
+            "name": "blocks.3",
+            "kind": "inverted_residual",
+            "repeats": 5,
+            "kernel": 3,
+            "first_stride": 2,
+            "expansion": 6,
+            "input_channels": 48,
+            "output_channels": 96,
+            "output_shape": [
+              1,
+              12,
+              16,
+              96
+            ],
+            "se": false
+          },
+          {
+            "name": "blocks.4",
+            "kind": "inverted_residual",
+            "repeats": 5,
+            "kernel": 5,
+            "first_stride": 1,
+            "expansion": 6,
+            "input_channels": 96,
+            "output_channels": 136,
+            "output_shape": [
+              1,
+              12,
+              16,
+              136
+            ],
+            "se": false
+          },
+          {
+            "name": "blocks.5",
+            "kind": "inverted_residual",
+            "repeats": 6,
+            "kernel": 5,
+            "first_stride": 2,
+            "expansion": 6,
+            "input_channels": 136,
+            "output_channels": 232,
+            "output_shape": [
+              1,
+              6,
+              8,
+              232
+            ],
+            "se": false
+          },
+          {
+            "name": "blocks.6",
+            "kind": "inverted_residual",
+            "repeats": 1,
+            "kernel": 3,
+            "first_stride": 1,
+            "expansion": 6,
+            "input_channels": 232,
+            "output_channels": 384,
+            "output_shape": [
+              1,
+              6,
+              8,
+              384
+            ],
+            "se": false
+          }
+        ],
+        "encoder_activation": "relu6",
+        "encoder_padding": "tensorflow_same_upper",
+        "feature_stage_ranges": [
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            5
+          ],
+          [
+            5,
+            7
+          ]
+        ],
+        "scratch_input_channels": [
+          32,
+          48,
+          136,
+          384
+        ],
+        "scratch_output_channels": [
+          64,
+          128,
+          256,
+          512
+        ],
+        "scratch_kernel": [
+          3,
+          3
+        ],
+        "fusion_input_channels": [
+          512,
+          256,
+          128,
+          64
+        ],
+        "fusion_output_channels": [
+          256,
+          128,
+          64,
+          64
+        ],
+        "fusion_skip_branch": [
+          false,
+          true,
+          true,
+          true
+        ],
+        "residual_unit": "relu, conv3x3, relu, conv3x3, residual add; bn=False",
+        "fusion_sequence": [
+          "optional_skip_residual_unit_and_add",
+          "residual_unit",
+          "bilinear_2x",
+          "out_conv_1x1"
+        ],
+        "output_head": [
+          "conv3x3_64_to_32",
+          "bilinear_2x",
+          "conv3x3_32_to_32",
+          "relu",
+          "conv1x1_32_to_1",
+          "relu"
+        ],
+        "classification_head_enabled": false
+      },
+      "public_api": {
+        "module": "neuromta.system.software.nn.midas",
+        "methods": [
+          "forward(image)"
+        ]
+      },
+      "coordinate_modes": {
+        "fusion": "bilinear_align_corners",
+        "output_head": "bilinear_half_pixel"
+      },
+      "host_postprocessing": [
+        "optional_sensor_resolution_restore"
+      ],
+      "profile_overrides": [
+        "192x256 input; do not invoke square preprocessing wrapper",
+        "NHWC output keeps singleton channel unlike reference squeeze"
+      ],
+      "work_checks": [
+        {
+          "kind": "conv2d",
+          "name": "first_conv",
+          "input_shape": [
+            1,
+            192,
+            256,
+            3
+          ],
+          "output_channels": 32,
+          "kernel": [
+            3,
+            3
+          ],
+          "stride": [
+            2,
+            2
+          ],
+          "padding": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "groups": 1,
+          "output_shape": [
+            1,
+            96,
+            128,
+            32
+          ],
+          "dense_macs": 10616832,
+          "valid_macs": 10552416
+        }
+      ],
+      "logical_output_bytes": 98304,
+      "excluded_npu_operations": [
+        "nms",
+        "topk",
+        "roi_align",
+        "crop_and_resize",
+        "crf",
+        "candidate_compaction",
+        "training_loss",
+        "sensor_preprocessing"
+      ]
+    },
+    "planenet": {
+      "model_id": "planenet",
+      "class_name": "PlaneNet",
+      "variant": "neural_core_no_crf",
+      "reference_ids": [
+        "planenet"
+      ],
+      "input_shape": [
+        1,
+        192,
+        256,
+        3
+      ],
+      "input_layout": "NHWC",
+      "input_dtype": "bfloat16",
+      "input_boundary": "network_image",
+      "model_kwargs": {
+        "image_size": [
+          192,
+          256
+        ],
+        "num_planes": 10
+      },
+      "expected_output_shapes": {
+        "planes": [
+          1,
+          10,
+          3
+        ],
+        "segmentation_logits": [
+          1,
+          192,
+          256,
+          11
+        ],
+        "non_planar_depth": [
+          1,
+          192,
+          256,
+          1
+        ]
+      },
+      "operator_ids": [
+        "S01",
+        "S04",
+        "S06",
+        "S12"
+      ],
+      "bn_policy": "fold_direct_conv_bn_else_affine",
+      "host_preprocessing": true,
+      "numeric_reference_execution_required": false,
+      "input_status": "reference_network_input",
+      "export_boundary": "pre_crf_neural_heads",
+      "crf_enabled": false,
+      "geometry_mode": "neural_heads_only",
+      "expected_stage_shapes": [
+        {
+          "name": "pool1",
+          "shape": [
+            1,
+            48,
+            64,
+            32
+          ]
+        },
+        {
+          "name": "res2c_relu",
+          "shape": [
+            1,
+            48,
+            64,
+            256
+          ]
+        },
+        {
+          "name": "res3b3_relu",
+          "shape": [
+            1,
+            24,
+            32,
+            512
+          ]
+        },
+        {
+          "name": "res4b22_relu",
+          "shape": [
+            1,
+            24,
+            32,
+            1024
+          ]
+        },
+        {
+          "name": "res5c_relu",
+          "shape": [
+            1,
+            24,
+            32,
+            2048
+          ]
+        },
+        {
+          "name": "res5d_pool1",
+          "shape": [
+            1,
+            1,
+            1,
+            2048
+          ]
+        },
+        {
+          "name": "res5d_pool4",
+          "shape": [
+            1,
+            8,
+            8,
+            2048
+          ]
+        },
+        {
+          "name": "segmentation_concat",
+          "shape": [
+            1,
+            24,
+            32,
+            4096
+          ]
+        },
+        {
+          "name": "segmentation_dropout",
+          "shape": [
+            1,
+            24,
+            32,
+            512
+          ]
+        }
+      ],
+      "layer_schedule": {
+        "padding": "tensorflow_same_upper",
+        "degridding_stem": [
+          {
+            "name": "conv1",
+            "kernel": 7,
+            "stride": 1,
+            "channels": 16
+          },
+          {
+            "name": "downsample1",
+            "main": [
+              [
+                3,
+                1,
+                16
+              ],
+              [
+                3,
+                2,
+                16
+              ]
+            ],
+            "shortcut": [
+              1,
+              2,
+              16
+            ]
+          },
+          {
+            "name": "downsample2",
+            "main": [
+              [
+                3,
+                1,
+                32
+              ],
+              [
+                3,
+                2,
+                32
+              ]
+            ],
+            "shortcut": [
+              1,
+              2,
+              32
+            ]
+          }
+        ],
+        "residual_stages": [
+          {
+            "name": "res2",
+            "blocks": 3,
+            "inner_channels": 64,
+            "output_channels": 256,
+            "first_stride": 1,
+            "dilation": 1
+          },
+          {
+            "name": "res3",
+            "blocks": 4,
+            "inner_channels": 128,
+            "output_channels": 512,
+            "first_stride": 2,
+            "dilation": 1
+          },
+          {
+            "name": "res4",
+            "blocks": 23,
+            "inner_channels": 256,
+            "output_channels": 1024,
+            "first_stride": 1,
+            "dilation": 2
+          },
+          {
+            "name": "res5",
+            "blocks": 3,
+            "inner_channels": 512,
+            "output_channels": 2048,
+            "first_stride": 1,
+            "dilation": 4
+          }
+        ],
+        "pyramid_kernel_stride": [
+          [
+            24,
+            32
+          ],
+          [
+            12,
+            16
+          ],
+          [
+            6,
+            8
+          ],
+          [
+            3,
+            4
+          ]
+        ],
+        "pyramid_output_sizes": [
+          [
+            1,
+            1
+          ],
+          [
+            2,
+            2
+          ],
+          [
+            4,
+            4
+          ],
+          [
+            8,
+            8
+          ]
+        ],
+        "pyramid_projection_channels": 512,
+        "pyramid_resize_size": [
+          24,
+          32
+        ],
+        "dense_fusion_channels": 4096,
+        "dense_fusion_conv": [
+          3,
+          3,
+          512
+        ],
+        "plane_fc_input_features": 2048,
+        "plane_fc_output_features": 30,
+        "plane_fc_source": "res5d_pool1 BEFORE its 512-channel projection",
+        "dense_head_channels": {
+          "plane_logits": 10,
+          "non_plane_mask": 1,
+          "non_plane_depth": 1
+        },
+        "omitted_export_heads": [
+          "non_plane_normal",
+          "confidence",
+          "semantics",
+          "boundary",
+          "local",
+          "deep_supervision"
+        ],
+        "export_pruning": true
+      },
+      "public_api": {
+        "module": "neuromta.system.software.nn.planenet",
+        "methods": [
+          "forward(image)"
+        ],
+        "return_order": [
+          "planes",
+          "segmentation_logits",
+          "non_planar_depth"
+        ]
+      },
+      "coordinate_modes": {
+        "all_network_resize": "bilinear_asymmetric"
+      },
+      "host_postprocessing": [
+        "hard_segmentation",
+        "plane_depth_composition",
+        "optional_geometry_or_mesh"
+      ],
+      "profile_overrides": [
+        "crfrnn=0; reference build_graph default is not used",
+        "export prunes auxiliary normal head even though full source setup declares it",
+        "NHWC pre-CRF neural heads only"
+      ],
+      "work_checks": [
+        {
+          "kind": "conv2d",
+          "name": "first_conv",
+          "input_shape": [
+            1,
+            192,
+            256,
+            3
+          ],
+          "output_channels": 16,
+          "kernel": [
+            7,
+            7
+          ],
+          "stride": [
+            1,
+            1
+          ],
+          "padding": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "groups": 1,
+          "output_shape": [
+            1,
+            192,
+            256,
+            16
+          ],
+          "dense_macs": 115605504,
+          "valid_macs": 113806080
+        }
+      ],
+      "logical_output_bytes": 1179708,
+      "excluded_npu_operations": [
+        "nms",
+        "topk",
+        "roi_align",
+        "crop_and_resize",
+        "crf",
+        "candidate_compaction",
+        "training_loss",
+        "sensor_preprocessing"
+      ]
+    }
+  }
+}

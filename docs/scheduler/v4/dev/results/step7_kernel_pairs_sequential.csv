@@ -1,0 +1,17 @@
+workload1,workload2,core_count1,core_count2,execution_cycles1,execution_cycles2,collocation_cycles
+linear_large,linear_large,32,32,18783,17960,36743
+linear_large,conv2d_small,32,32,18783,3951,22734
+linear_large,elementwise_small,32,32,18783,7,18790
+linear_large,reduction_small,32,32,18783,263,19046
+conv2d_small,linear_large,32,32,3956,18719,22675
+conv2d_small,conv2d_small,32,32,3956,3944,7900
+conv2d_small,elementwise_small,32,32,3956,7,3963
+conv2d_small,reduction_small,32,32,3956,263,4219
+elementwise_small,linear_large,32,32,7,18783,18790
+elementwise_small,conv2d_small,32,32,7,3956,3963
+elementwise_small,elementwise_small,32,32,7,7,14
+elementwise_small,reduction_small,32,32,7,263,270
+reduction_small,linear_large,32,32,263,18783,19046
+reduction_small,conv2d_small,32,32,263,3956,4219
+reduction_small,elementwise_small,32,32,263,7,270
+reduction_small,reduction_small,32,32,263,263,526

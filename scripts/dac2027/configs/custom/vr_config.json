@@ -1,0 +1,38 @@
+{
+  "device_config": "medium",
+  "icnt_flit_size": "16B",
+  "icnt_channel_speedup": 2,
+  "icnt_injection_speedup": 2,
+  "icnt_egress_speedup": 2,
+  "ccg_ops_per_seconds": "16GOPS",
+  "dma_ch_per_instance": 1,
+  
+  "hand_image_size": 128,
+  "hand_num_joints": 21,
+  "hand_num_stacks": 2,
+  "hand_num_features": 128,
+  "segmentation_image_size": [
+    100,
+    160
+  ],
+  "segmentation_num_channels": 1,
+  "segmentation_num_classes": 4,
+  "gaze_image_size": [
+    100,
+    160
+  ],
+  "gaze_num_channels": 3,
+  "gaze_output_dim": 3,
+  "domain_size_ratio": [
+    1,
+    1
+  ],
+  "slo_ms": {
+    "hand.track": 30.0,
+    "eye.pipeline": 25.0
+  },
+  "period_ms": {
+    "hand.track": 22.22,
+    "eye.pipeline": 16.67
+  }
+}

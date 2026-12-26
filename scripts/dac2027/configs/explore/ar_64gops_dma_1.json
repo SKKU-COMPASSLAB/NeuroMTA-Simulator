@@ -1,0 +1,64 @@
+{
+  "device_config": "medium",
+  "icnt_flit_size": "64B",
+  "icnt_channel_speedup": 4,
+  "icnt_injection_speedup": 4,
+  "icnt_egress_speedup": 4,
+  "ccg_ops_per_seconds": "64GOPS",
+  "dma_ch_per_instance": 1,
+  "keyword_num_classes": 12,
+  "speech_tokens": 128,
+  "speech_input_dim": 512,
+  "speech_num_layers": 24,
+  "speech_num_heads": 8,
+  "speech_ffn_dim": 2048,
+  "speech_segment_length": 32,
+  "speech_left_context_length": 16,
+  "speech_right_context_length": 8,
+  "speech_max_memory_size": 4,
+  "segmentation_image_size": 224,
+  "segmentation_num_classes": 150,
+  "segmentation_head_width": 256,
+  "object_image_size": 416,
+  "object_num_classes": 80,
+  "object_depth": 0.33,
+  "object_width": 0.375,
+  "depth_image_size": [
+    192,
+    256
+  ],
+  "depth_features": 64,
+  "plane_image_size": [
+    192,
+    256
+  ],
+  "plane_num_planes": 10,
+  "domain_size_ratio": [
+    1,
+    1,
+    1,
+    1,
+    4
+  ],
+  "virtual_partitions": {
+    "speech.pipeline": "A",
+    "semantic.seg": "B",
+    "object.det": "C",
+    "depth.est": "D",
+    "plane.det": "E"
+  },
+  "slo_ms": {
+    "speech.pipeline": 250.0,
+    "semantic.seg": 100.0,
+    "object.det": 75.0,
+    "depth.est": 50.0,
+    "plane.det": 50.0
+  },
+  "period_ms": {
+    "speech.pipeline": 333.33,
+    "semantic.seg": 100.0,
+    "object.det": 100.0,
+    "depth.est": 33.33,
+    "plane.det": 33.33
+  }
+}
